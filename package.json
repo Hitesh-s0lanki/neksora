@@ -1,0 +1,24 @@
+{
+  "name": "neksora",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace @neksora/sdk-web",
+    "typecheck": "npm run typecheck --workspace @neksora/sdk-web",
+    "test": "npm run test --workspace @neksora/sdk-web",
+    "demo": "npm run build && node examples/website-tracking/server.mjs",
+    "test:browser": "npm run build && node --test packages/sdk-web/test-browser/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0",
+    "playwright": "^1.65.1",
+    "typescript": "^5.9.0"
+  }
+}

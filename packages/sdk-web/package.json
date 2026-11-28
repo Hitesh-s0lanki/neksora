@@ -1,0 +1,19 @@
+{
+  "name": "@neksora/sdk-web",
+  "version": "0.1.0",
+  "description": "neksora. consent-controlled browser event collection SDK",
+  "type": "module",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./tracker.js": "./dist/tracker.js"
+  },
+  "sideEffects": ["./dist/tracker.js", "./dist/browser.js"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ../../scripts/build-sdk.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  }
+}

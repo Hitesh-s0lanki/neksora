@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>neksora. — Browser SDK development demo</title>
+    <style>
+      body { max-width: 900px; margin: 48px auto; padding: 0 24px; font: 16px/1.6 system-ui, sans-serif; color: #17212b; }
+      button { font: inherit; padding: 8px 12px; margin: 4px; cursor: pointer; }
+      pre { background: #f1f4f7; padding: 20px; overflow: auto; max-height: 500px; }
+    </style>
+    <script>
+      window.neksora = function () { (window.neksora.q = window.neksora.q || []).push(Array.from(arguments)); };
+      neksora('init', {
+        projectKey: 'pk_demo',
+        endpoint: location.origin + '/v1/batch',
+        mode: 'identified',
+        collectCampaigns: true,
+        collectPageTitle: true,
+        collectDeviceInfo: true,
+        hashRouting: true,
+        enhancedMeasurement: {
+          scroll: [25, 50, 75, 90], outboundClicks: true, downloads: true,
+          forms: true, siteSearch: true, video: true
+        },
+        flushIntervalMs: 1000,
+        onDiagnostic: function (event) { console.info('[neksora]', event); }
+      });
+    </script>
+    <script async src="/tracker.js"></script>
+  </head>
+  <body>
+    <h1>neksora.</h1>
+    <p>Next-generation customer intelligence</p>
+    <h2>Browser SDK development demo</h2>
+    <p>Tracking starts automatically. The local receiver retains the last 100 events in memory.</p>
+    <p id="status" role="status">Analytics collection: enabled by default</p>
+    <div>
+      <button id="grant">Enable tracking</button>
+      <button id="revoke">Disable tracking</button>
+      <button id="track">Track product view</button>
+      <button id="identify">Identify demo customer</button>
+      <button id="group">Associate demo account</button>
+      <button id="page">Track page view</button>
+      <button id="reset">Reset identity</button>
+      <button id="flush">Flush events</button>
+    </div>
+    <section aria-labelledby="interactions-heading">
+      <h2 id="interactions-heading">Automatic interaction tracking</h2>
+      <p><a id="outbound" href="https://example.com/docs?token=not-collected" target="_blank" rel="noopener">Open external documentation</a></p>
+      <p><a id="download" href="/sample.txt?token=not-collected" download>Download sample file</a></p>
+      <p data-neksora-ignore><a id="ignored-link" href="https://example.com/private" target="_blank" rel="noopener">Ignored link (no analytics)</a></p>
+      <form id="demo-contact" data-neksora-form="demo-contact" action="/contact">
+        <label for="message">Demo message (field values are never collected)</label>
+        <input id="message" name="message" autocomplete="off">
+        <button type="submit">Submit demo form</button>
+      </form>
+      <form id="demo-search" data-neksora-ignore>
+        <label for="search-term">Demo search (term collection is explicitly enabled here)</label>
+        <input id="search-term" name="q" value="boots">
+        <button type="submit">Search</button>
+      </form>
+      <p>
+        <button id="navigate">Navigate to a virtual page</button>
+        <button id="purchase">Track validated demo purchase</button>
+      </p>
+      <p>Video events are measured for native videos added to this page. YouTube requires attaching your existing API player; see the SDK documentation.</p>
+      <video id="demo-video" controls preload="none" aria-label="Demo video; add a source to test playback"></video>
+      <p id="interaction-status" role="status"></p>
+    </section>
+    <h2>Received events</h2>
+    <p>Disabling tracking clears unsent events. Events already received remain visible here.</p>
+    <pre id="events" aria-label="Received event payloads">[]</pre>
+    <script>
+      const status = document.getElementById('status');
+      let navigationCount = 0;
+      const actions = {
+        grant: () => { neksora('setConsent', true); status.textContent = 'Analytics collection: enabled'; },
+        revoke: () => { neksora('setConsent', false); status.textContent = 'Analytics collection: disabled'; },
+        track: () => neksora('track', 'product_viewed', { product_id: 'demo-product', price: 49, currency: 'USD' }),
+        identify: () => neksora('identify', 'demo-customer', { plan: 'trial' }),
+        group: () => neksora('group', 'demo-account', { tier: 'starter' }),
+        page: () => neksora('page'),
+        reset: () => neksora('reset'),
+        flush: () => neksora('flush'),
+        navigate: () => {
+          document.title = 'Virtual demo page';
+          history.pushState({}, '', '/demo/page-' + (++navigationCount));
+        },
+        purchase: () => neksora('ecommerce', 'purchase', {
+          transaction_id: 'demo-order-' + Date.now(), value: 49, currency: 'USD',
+          items: [{ item_id: 'demo-product', item_name: 'Demo product', price: 49, quantity: 1 }]
+        })
+      };
+      for (const [id, action] of Object.entries(actions)) document.getElementById(id).addEventListener('click', action);
+      document.getElementById('demo-contact').addEventListener('submit', (event) => {
+        event.preventDefault();
+        document.getElementById('interaction-status').textContent = 'Demo form submitted; no message was sent.';
+      });
+      document.getElementById('demo-search').addEventListener('submit', (event) => {
+        event.preventDefault();
+        document.title = 'Demo search results';
+        history.pushState({}, '', '/demo/search?q=' + encodeURIComponent(document.getElementById('search-term').value));
+      });
+      async function refresh() {
+        try {
+          const response = await fetch('/events');
+          document.getElementById('events').textContent = JSON.stringify(await response.json(), null, 2);
+        } catch { status.textContent = 'Local receiver unavailable'; }
+      }
+      refresh();
+      setInterval(refresh, 1500);
+    </script>
+  </body>
+</html>
