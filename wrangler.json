@@ -1,0 +1,7 @@
+{
+  "name": "neksora",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": "./packages/sdk-web/dist"
+  }
+}

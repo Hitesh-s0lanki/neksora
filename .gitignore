@@ -26,6 +26,7 @@ build/
 out/
 .turbo/
 .cache/
+.wrangler/
 *.tsbuildinfo
 
 # Test output and coverage
