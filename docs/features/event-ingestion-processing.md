@@ -2,12 +2,12 @@
 
 [Feature index](README.md) · [Build roadmap](../build-roadmap.md) · [Product requirements](../idea.md)
 
-**Product:** neksora. — Next-generation customer intelligence  
+**Product:** neksora. — Next-generation customer intelligence
 
-**Status:** Planned; the memory-only demo receiver is not production ingestion.  
-**Delivery stage:** Foundation.  
-**Roadmap tasks:** 07–23, 40, 43.  
-**Last updated:** 27 November 2026.
+**Status:** Initial Go collector and worker implemented with PostgreSQL project configuration, durable NATS JetStream publication, retry/dead-letter handling, and deduplicated ClickHouse event storage. Enrichment, retention/deletion workflows, and public deployment remain planned; the memory-only demo is separate.
+**Delivery stage:** Foundation.
+**Roadmap tasks:** 07–23, 40, 43.
+**Last updated:** 28 November 2026.
 
 ## Purpose and scope
 
@@ -33,18 +33,18 @@ Dependencies refer to needed capabilities, not completion of every linked specif
 
 ## Implementation locations
 
-- `services/ingestion/ (planned)`
-- `services/worker/ (planned)`
-- `databases/postgres/migrations/ (planned)`
-- `databases/clickhouse/migrations/ (planned)`
+- `services/ingestion/`
+- `services/worker/`
+- `databases/postgres/migrations/`
+- `databases/clickhouse/migrations/`
 
 Planned paths are proposed locations, not existing code. Keep business capabilities as backend/worker modules until separate deployments are justified.
 
 ## Implementation sequence
 
 1. Specify validation, key scope, rate limits, and batch acceptance semantics.
-2. Commit to the PostgreSQL queue before success; add worker leases, batches, and ClickHouse deduplication semantics.
-3. Add enrichment, sessions, retries, dead letters, and governed replay/backfill; benchmark before adding Kafka.
+2. Publish a complete batch to NATS JetStream and await its acknowledgment before success; add durable worker consumers, batches, and ClickHouse deduplication semantics.
+3. Add enrichment, sessions, retries, dead letters, and governed replay/backfill; benchmark the selected broker and storage.
 
 ## Acceptance criteria
 

@@ -5,10 +5,10 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 // Isolated Chrome/Chromium regression test. Does not use the user's in-app browser.
-test('hosted script captures analytics by default and respects opt-out in a real browser', { timeout: 30_000 }, async (t) => {
+test('local script captures analytics by default and respects opt-out in a real browser', { timeout: 30_000 }, async (t) => {
   const root = fileURLToPath(new URL('../../..', import.meta.url));
   const server = spawn(process.execPath, ['examples/website-tracking/server.mjs'], {
-    cwd: root, env: { ...process.env, SDK_DEMO_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: root, env: { ...process.env, SDK_DEMO_PORT: '0', SDK_DEMO_MODE: 'memory' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => server.kill());
   const origin = await new Promise((resolve, reject) => {
@@ -36,8 +36,11 @@ test('hosted script captures analytics by default and respects opt-out in a real
   await page.goto(origin);
   await page.waitForFunction(() => window.neksora && !window.neksora.q);
   await page.addScriptTag({ url: origin + '/tracker.js' });
+  const productDelivery = page.waitForResponse((response) => response.url() === origin + '/v1/batch' &&
+    response.request().postDataJSON()?.events.some((event) => event.name === 'product_viewed'));
   await page.click('#track');
   await page.evaluate(() => window.neksora('flush'));
+  await productDelivery;
   assert.ok(events().some((event) => event.name === '$pageview'));
   assert.ok(events().some((event) => event.name === 'product_viewed'));
   await page.click('#identify');
@@ -74,9 +77,12 @@ test('hosted script captures analytics by default and respects opt-out in a real
   second.on('request', (request) => {
     if (request.url() === origin + '/v1/batch') batches.push(request.postDataJSON());
   });
+  const resumedDelivery = second.waitForResponse((response) => response.url() === origin + '/v1/batch' &&
+    response.request().postDataJSON()?.events.some((event) => event.name === '$pageview'));
   await second.goto(origin + '/demo/reload');
   await second.waitForFunction(() => window.neksora && !window.neksora.q);
   await second.evaluate(() => window.neksora('flush'));
+  await resumedDelivery;
   const resumed = events().filter((event) => event.name === '$pageview').at(-1);
   assert.equal(resumed.anonymous_id, known.anonymous_id);
   assert.equal(resumed.context.session.id, known.context.session.id);

@@ -268,7 +268,7 @@ The SDK POSTs JSON to the exact configured `endpoint`:
 {
   "project_key": "pk_example",
   "sent_at": "2026-11-26T00:00:00.000Z",
-  "sdk": { "name": "@neksora/sdk-web", "version": "0.1.0" },
+  "sdk": { "name": "@neksora/sdk-web", "version": "0.2.0" },
   "events": [{
     "schema_version": 1,
     "event_id": "00000000-0000-4000-8000-000000000000",

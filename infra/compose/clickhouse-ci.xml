@@ -1,0 +1,14 @@
+<clickhouse>
+  <tcp_port_secure>9440</tcp_port_secure>
+  <https_port>8443</https_port>
+  <max_server_memory_usage>1073741824</max_server_memory_usage>
+  <background_schedule_pool_size>16</background_schedule_pool_size>
+  <openSSL>
+    <server>
+      <certificateFile>/etc/clickhouse-server/certs/cert.pem</certificateFile>
+      <privateKeyFile>/etc/clickhouse-server/certs/key.pem</privateKeyFile>
+      <verificationMode>none</verificationMode>
+      <disableProtocols>sslv2,sslv3,tlsv1,tlsv1_1</disableProtocols>
+    </server>
+  </openSSL>
+</clickhouse>
