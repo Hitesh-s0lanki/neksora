@@ -1,7 +1,7 @@
 # neksora. — Project Structure and Service Architecture
 
-**Status:** Proposed target structure with an implemented browser SDK and local demo.  
-**Last updated:** 27 November 2026.  
+**Status:** Proposed target structure with an implemented browser SDK, local demo, and initial Go ingestion and worker services. See [current ingestion architecture](architecture.md) and [service setup](../services/ingestion/README.md).
+**Last updated:** 27 November 2026.
 **Product requirements:** [Product idea](idea.md).
 
 **Ordered implementation checklist:** [Project build roadmap](build-roadmap.md). Use this roadmap to pick up individual tasks, review their completion criteria, and track progress from the current SDK through the proposed MVP and later features.
@@ -20,7 +20,7 @@ The following components are implemented:
 - Root `package.json` and `package-lock.json`: JavaScript workspace, development dependencies, and shared commands.
 - `docs/idea.md`: product requirements and roadmap.
 
-The demo receiver retains the latest 100 events in server memory. It is not the production ingestion service and does not provide durable event storage. Production backend services, databases, and dashboard remain planned.
+The default demo now uses the hosted tracker and live ingestion/worker pipeline, with ClickHouse readback. Its explicit `demo:memory` mode retains the latest 100 events in server memory. It is not the production ingestion service and does not provide durable event storage. The initial ingestion service and PostgreSQL operational migrations are now implemented; initial worker processing and ClickHouse storage are also implemented; advanced enrichment, backend APIs, and dashboard remain planned.
 
 Unused root Python scaffolding has been removed. When the Python intelligence service is introduced, its application code, dependencies, and any Python version pin should live under `services/intelligence/`; any future root Python configuration should have an explicit repository-wide purpose.
 
@@ -162,9 +162,9 @@ Create planned directories when their implementation begins. The `dist/` listing
 | Service | Technology | Responsibility | Status |
 | --- | --- | --- | --- |
 | Dashboard | Next.js / TypeScript | Project setup, analytics reports, customer profiles, segments, and installation debugger | Planned |
-| Ingestion API | Go | Receive SDK/server events, validate project keys and payloads, enforce collection rules and rate limits, and acknowledge durable acceptance | Planned |
+| Ingestion API | Go | Receive browser SDK events, validate project keys and payloads, enforce collection rules and rate limits, and acknowledge JetStream acceptance | Initial collector implemented; server credentials and hosting planned |
 | Backend API | Go | Authentication, organizations, projects, permissions, analytics queries, customer profiles, identity operations, and segment definitions | Planned |
-| Worker | Go | Consume accepted events, deduplicate, enrich, write analytics batches, update profiles, and execute background jobs | Planned |
+| Worker | Go | Consume accepted events, write retry-safe ClickHouse batches, retry failures, and persist dead letters | Initial worker implemented; enrichment and profile updates planned |
 | Intelligence + MCP | Python | Evidence-backed AI investigations and governed tools for external agents | Planned for AI phase |
 
 The analytics foundation needs four application services: dashboard, ingestion, backend, and worker. Adding intelligence and MCP brings the complete proposed MVP to **five application services**.
@@ -177,13 +177,13 @@ The worker does not need a public HTTP endpoint. The SDK is a distributed client
 | --- | --- | --- |
 | PostgreSQL | Organizations, projects, permissions, identity mappings, profiles, segment definitions, and job state | Required |
 | ClickHouse | Event storage and analytical queries, including funnels and retention | Required |
-| Durable event queue | Buffer accepted events for retryable processing | Required capability; PostgreSQL-backed queue initially |
+| Durable event queue | Buffer accepted events for retryable processing | Required capability; NATS JetStream initially |
 | Redis | Shared cache, rate limits, and ephemeral state | Add if justified by deployment needs |
-| Kafka | Durable event streaming, independent consumers, and replay | Add when workload and operations justify it |
+| Kafka | Alternative event broker | Not required by the initial JetStream implementation |
 | Object storage | Backups, exports, and later optional replay/model artifacts | Introduce as needed |
 | Observability | Operational logs, metrics, traces, and alerts | Required capability |
 
-A PostgreSQL-backed queue keeps the initial stack smaller. It must still be benchmarked against expected event volume. The ingestion API must acknowledge success only after durable acceptance; processing and database writes must tolerate retries and preserve stable event IDs for deduplication.
+The initial implemented broker is NATS JetStream; PostgreSQL stores project configuration and rate counters rather than event payloads. The broker and database must be benchmarked against expected event volume. The ingestion API must acknowledge success only after durable acceptance; processing and database writes must tolerate retries and preserve stable event IDs for deduplication.
 
 ## 5. Proposed data flow
 
@@ -220,7 +220,7 @@ An application service is a logical deployment. A server or VM is a machine that
 | Small production starting point | 5 | PostgreSQL and ClickHouse | Example: 2 application VMs plus managed databases |
 | Highly available production | Multiple replicas | Replicated or managed databases | Determined by workload and availability targets |
 
-The initial two-component data count assumes PostgreSQL also hosts the durable queue. Adding Kafka or Redis adds infrastructure components. Managed database services still use underlying infrastructure; they are not included in the count of application VMs.
+The legacy deployment counts above exclude the now-selected NATS JetStream broker; the current pipeline requires PostgreSQL, NATS JetStream, and ClickHouse. Adding Redis would add another infrastructure component. Managed database services still use underlying infrastructure; they are not included in the count of application VMs.
 
 One possible small production layout is:
 

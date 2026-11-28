@@ -2,9 +2,11 @@ name: Checks
 
 on:
   push:
+    branches: ['**']
   pull_request:
   merge_group:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,6 +16,108 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflows:
+    name: Workflow validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/worker/go.mod
+          cache: false
+      - name: Validate workflow syntax and expressions
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
+
+  integration:
+    name: Database and full pipeline integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/worker/go.mod
+          cache-dependency-path: |
+            services/ingestion/go.sum
+            services/worker/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Test disposable databases, broker, and the complete browser pipeline
+        run: npm run test:integration
+
+  packages:
+    name: Release package smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/worker/go.mod
+          cache-dependency-path: |
+            services/ingestion/go.sum
+            services/worker/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run release:build
+      - name: Verify archive contents, checksums, and executable entry points
+        run: node scripts/verify-release.mjs linux amd64
+
+  worker:
+    name: Go worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/worker/go.mod
+          cache-dependency-path: services/worker/go.sum
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l services/worker/cmd services/worker/internal packages/contracts)"
+      - name: Check shared contracts
+        run: go -C packages/contracts test ./...
+      - name: Vet worker
+        run: go -C services/worker vet ./...
+      - name: Test worker and broker failure recovery
+        run: go -C services/worker test -race ./...
+
+  ingestion:
+    name: Go ingestion
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/ingestion/go.mod
+          cache-dependency-path: services/ingestion/go.sum
+      - name: Check Go formatting
+        working-directory: services/ingestion
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: Vet ingestion
+        run: go -C services/ingestion vet ./...
+      - name: Test ingestion and persistent broker recovery
+        run: go -C services/ingestion test -race ./...
+
   sdk:
     name: SDK (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -59,7 +163,7 @@ jobs:
   ci:
     name: CI
     if: ${{ always() }}
-    needs: [sdk, browser]
+    needs: [sdk, browser, ingestion, worker, workflows, integration, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -67,6 +171,16 @@ jobs:
         env:
           SDK_RESULT: ${{ needs.sdk.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
+          INGESTION_RESULT: ${{ needs.ingestion.result }}
+          WORKER_RESULT: ${{ needs.worker.result }}
+          WORKFLOWS_RESULT: ${{ needs.workflows.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          PACKAGES_RESULT: ${{ needs.packages.result }}
         run: |
           test "$SDK_RESULT" = success
           test "$BROWSER_RESULT" = success
+          test "$INGESTION_RESULT" = success
+          test "$WORKER_RESULT" = success
+          test "$WORKFLOWS_RESULT" = success
+          test "$INTEGRATION_RESULT" = success
+          test "$PACKAGES_RESULT" = success

@@ -350,7 +350,7 @@ export class AnalyticsClient {
   private payload(events: AnalyticsEvent[]): string {
     const payload: BatchPayload = {
       project_key: this.options.projectKey, sent_at: new Date().toISOString(),
-      sdk: { name: '@neksora/sdk-web', version: '0.1.0' }, events,
+      sdk: { name: '@neksora/sdk-web', version: '0.2.0' }, events,
     };
     return JSON.stringify(payload);
   }
@@ -371,7 +371,9 @@ export class AnalyticsClient {
     const delay = Math.max(this.interval, this.retryAt - Date.now());
     this.timer = this.win.setTimeout(() => {
       this.timer = undefined;
-      void this.flush();
+      // Delivery must not create new engagement events. Engagement has its own
+      // timer; calling flush here can otherwise keep rescheduling itself.
+      void this.deliver(false);
     }, Math.min(delay, 2_147_483_647));
   }
 

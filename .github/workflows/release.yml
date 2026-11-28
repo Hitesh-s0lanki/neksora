@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require matching version and a commit merged into main
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"
+          git merge-base --is-ancestor HEAD origin/main
+
+  checks:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [validate, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [linux, darwin]
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/worker/go.mod
+          cache-dependency-path: |
+            services/ingestion/go.sum
+            services/worker/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build versioned service and SDK archives
+        env:
+          RELEASE_OS: ${{ matrix.os }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: node scripts/package-release.mjs "$RELEASE_OS" "$RELEASE_ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/releases/${{ matrix.os }}-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [validate, checks, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          path: dist/publish
+          merge-multiple: true
+      - name: Verify packages and combine checksums
+        working-directory: dist/publish
+        run: |
+          for manifest in SHA256SUMS-*; do sha256sum --check "$manifest"; done
+          cat SHA256SUMS-* > SHA256SUMS
+          test "$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 8
+          test "$(find . -maxdepth 1 -name '*.tgz' | wc -l)" -eq 1
+      - name: Publish the tested release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/publish/*.tar.gz dist/publish/*.tgz dist/publish/SHA256SUMS \
+            --verify-tag --title "neksora $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

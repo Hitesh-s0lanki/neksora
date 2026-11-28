@@ -21,6 +21,32 @@ function clock(t) {
   return (milliseconds) => { now += milliseconds; };
 }
 
+test('automatic delivery drains its queue without generating an engagement feedback loop', async (t) => {
+  const advance = clock(t);
+  const dom = new JSDOM('', { url: 'https://shop.example/', pretendToBeVisual: true });
+  const win = dom.window;
+  const timeouts = new Map();
+  let nextID = 1;
+  win.setTimeout = (callback) => { const id = nextID++; timeouts.set(id, callback); return id; };
+  win.clearTimeout = (id) => timeouts.delete(id);
+  const requests = [];
+  win.fetch = async (_, init) => { requests.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); };
+  const client = new AnalyticsClient({ projectKey: 'pk', endpoint: 'https://events.example/v1/batch', flushIntervalMs: 1000, engagementIntervalMs: 60_000 }, win);
+  t.after(() => { client.destroy(); dom.window.close(); });
+  win.dispatchEvent(new win.Event('focus'));
+  advance(1000);
+  const [id, callback] = timeouts.entries().next().value;
+  timeouts.delete(id);
+  callback();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].events.map((event) => event.name), ['session_start', '$pageview']);
+  assert.equal(timeouts.size, 0, 'An empty delivery queue must not schedule another flush');
+  // Explicit flush still captures unsent engagement when the host asks for it.
+  await client.flush();
+  assert.equal(requests.flatMap((batch) => batch.events).filter((event) => event.name === 'user_engagement').length, 1);
+});
+
 // These tests exercise analytics semantics rather than simply matching DOM listeners.
 test('identified lifecycle emits first visit once, resumes across reload and increments after idle expiry', async (t) => {
   const advance = clock(t);

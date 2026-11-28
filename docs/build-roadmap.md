@@ -36,6 +36,8 @@ The sequence is a recommended implementation order, not a requirement to defer s
 - [ ] **06. Establish repository conventions.** Document service commands, configuration, formatting, dependency ownership, and environment variables. Add `.env.example` without secrets. Introduce Go workspace coordination and shared utilities only when useful.
   - **Done when:** A developer has documented commands to configure, build, check, and run each implemented component.
 
+Implementation update (28 November 2026): the initial collector now publishes to NATS JetStream, replacing the PostgreSQL queue proposed below. PostgreSQL stores project configuration, hashed keys, and rate counters. See [current architecture](architecture.md) and [collector setup](../services/ingestion/README.md). The worker and deduplicated ClickHouse event storage are now implemented; see [worker setup](../services/worker/README.md). Legacy queue-specific tasks below need revision for the JetStream implementation; unchecked items are not completion claims.
+
 ## Phase 2 — Durable ingestion
 
 - [ ] **07. Create the local database stack.** Add PostgreSQL and ClickHouse configuration under `infra/compose/`, with persistent volumes and health checks.

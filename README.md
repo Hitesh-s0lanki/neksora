@@ -6,10 +6,10 @@ neksora. is a customer intelligence platform in development. Its first component
 
 ## Current status
 
-- **Available:** Browser SDK, hosted tracking script, local demo, SDK tests, and build tooling.
-- **Planned:** Public production ingestion API, durable event storage, analytics dashboard, customer profiles, and intelligence services.
+- **Available:** Browser SDK, hosted tracking script, local demo, Go ingestion and worker services with PostgreSQL project configuration, durable NATS JetStream messaging, ClickHouse event storage, tests, and build tooling.
+- **Planned:** Public hosted ingestion endpoint, advanced event enrichment and session processing, analytics dashboard, customer profiles, and intelligence services.
 
-The hosted script is ready to load into a website. Receiving and storing events requires a compatible ingestion endpoint; neksora does not yet provide a public collection URL or production project-key provisioning.
+The hosted script is ready to load into a website. Receiving and storing events requires a compatible ingestion endpoint; neksora does not yet provide a public collection URL or hosted project-key provisioning. The Go ingestion service includes a CLI for provisioning test and production project keys.
 
 ## Add the hosted script to your website
 
@@ -70,25 +70,41 @@ neksora('optOut');
 
 Collection is enabled when `consent` is omitted. Explicit denial and browser Do Not Track / Global Privacy Control signals still block collection. The SDK does not persist the collection preference; your application must reapply it on each page load. Enabling collection is a client configuration setting, not proof of visitor permission. See [privacy behavior](packages/sdk-web/README.md#privacy-behavior).
 
-## Try the complete local demo
+## Try the live pipeline demo
 
-Use Node.js 22 or newer:
+With ingestion and the worker running, use Node.js 22 or newer:
 
 ```sh
 npm ci
 npm run demo
 ```
 
-Open **http://127.0.0.1:3000**. The demo builds and serves a local copy of the script, starts tracking automatically, and shows received events. Its same-origin configuration uses:
+Open **http://127.0.0.1:3000**. The example loads the Cloudflare-hosted tracker,
+uses `NEKSORA_TEST_PROJECT_KEY` from your local `.env`, and sends batches directly
+to **http://127.0.0.1:8080/v1/batch**. The sample storefront starts tracking automatically in anonymous mode, matching
+the sample project's policy. Product browsing, search, bag actions, checkout, and
+demo orders generate events through ordinary shopping interactions. There are no
+tracking-control buttons. Processed test-project events are available separately
+at `http://127.0.0.1:3000/events` for verification.
 
-```js
-neksora('init', {
-  projectKey: 'pk_demo',
-  endpoint: 'http://127.0.0.1:3000/v1/batch'
-});
+Database credentials stay on the loopback-only demo server. Only the public
+collection key and collector URL are included in the page. The existing sample
+project allows `http://127.0.0.1:3000` and `http://localhost:3000`. The server reads
+`.env` automatically; deployment environment variables take precedence.
+
+```sh
+npm run test:live
 ```
 
-The receiver keeps only the latest 100 events in memory; data disappears on restart. It is bound to localhost and has no production authentication, durable storage, or tenant isolation. This address is for local testing, not external customer websites. The demo includes additional identified-mode and interaction examples.
+The opt-in Chromium test loads the actual Cloudflare script, browses a product,
+adds it to the bag, completes a demo checkout, and verifies automatic page views
+and commerce events through ClickHouse readback. Stop the
+interactive demo first so the test can use port 3000. See the [example guide](examples/website-tracking/README.md).
+
+For isolated SDK development without external services, use `npm run demo:memory`.
+That mode builds a local script, uses `pk_demo`, and retains only the latest 100
+events in memory. It supports the identified-mode examples and is used by normal
+browser regression tests. Data disappears when that demo server restarts.
 
 ## Build and validate
 
@@ -118,6 +134,10 @@ Commit and push script or configuration changes to the connected deployment bran
 
 ## Project documentation
 
+- [Release process and downloadable packages](docs/releases/README.md)
+- [Initial pipeline validation and release gaps](docs/phase-one-validation.md)
+- [Ingestion service setup and API behavior](services/ingestion/README.md)
+- [Worker, ClickHouse setup, and processing guarantees](services/worker/README.md)
 - [Product requirements](docs/idea.md)
 - [Architecture and proposed repository structure](docs/project-structure.md)
 - [Ordered build roadmap](docs/build-roadmap.md)

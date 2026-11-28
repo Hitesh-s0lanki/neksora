@@ -6,15 +6,32 @@
     "packages/*"
   ],
   "scripts": {
+    "worker:start": "go -C services/worker run ./cmd/worker",
+    "worker:db-check": "go -C services/worker run ./cmd/admin --action check-db",
+    "worker:migrate": "go -C services/worker run ./cmd/admin --action migrate",
+    "worker:broker-init": "go -C services/worker run ./cmd/admin --action broker-init",
+    "worker:status": "go -C services/worker run ./cmd/admin --action status",
+    "worker:check": "go -C packages/contracts test ./... && go -C services/worker vet ./... && go -C services/worker test -race ./...",
+    "ingestion:start": "go -C services/ingestion run ./cmd/server",
+    "ingestion:db-check": "go -C services/ingestion run ./cmd/admin --action check-db",
+    "ingestion:migrate": "go -C services/ingestion run ./cmd/admin --action migrate",
+    "ingestion:broker-init": "go -C services/ingestion run ./cmd/admin --action broker-init",
+    "ingestion:provision": "go -C services/ingestion run ./cmd/admin --action provision",
+    "ingestion:check": "go -C services/ingestion vet ./... && go -C services/ingestion test -race ./...",
     "prepare": "node scripts/install-hooks.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
-    "check": "npm run check:syntax && npm run typecheck && npm test && npm run test:browser",
+    "check": "npm run check:syntax && npm run typecheck && npm test && npm run test:browser && npm run ingestion:check && npm run worker:check",
     "build": "npm run build --workspace @neksora/sdk-web",
     "typecheck": "npm run typecheck --workspace @neksora/sdk-web",
     "test": "npm run test --workspace @neksora/sdk-web",
-    "demo": "npm run build && node examples/website-tracking/server.mjs",
-    "test:browser": "npm run build && node --test packages/sdk-web/test-browser/*.test.mjs"
+    "demo": "node examples/website-tracking/server.mjs",
+    "demo:memory": "npm run build && SDK_DEMO_MODE=memory node examples/website-tracking/server.mjs",
+    "test:live": "SDK_LIVE_TEST=1 node --test packages/sdk-web/test-browser/live-pipeline.test.mjs",
+    "test:live:running": "SDK_LIVE_TEST=1 SDK_LIVE_ORIGIN=http://127.0.0.1:3000 node --test packages/sdk-web/test-browser/live-pipeline.test.mjs",
+    "test:browser": "npm run build && node --test packages/sdk-web/test-browser/*.test.mjs",
+    "test:integration": "npm run build && node scripts/integration.mjs",
+    "release:build": "npm run build && node scripts/package-release.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -24,5 +41,6 @@
     "jsdom": "^26.0.0",
     "playwright": "^1.65.1",
     "typescript": "^5.9.0"
-  }
+  },
+  "version": "0.2.0"
 }

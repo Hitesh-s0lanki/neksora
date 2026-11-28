@@ -85,7 +85,7 @@ export interface AnalyticsEvent {
 export interface BatchPayload {
   project_key: string;
   sent_at: string;
-  sdk: { name: '@neksora/sdk-web'; version: '0.1.0' };
+  sdk: { name: '@neksora/sdk-web'; version: '0.2.0' };
   events: AnalyticsEvent[];
 }
 export type EcommerceEventName =
