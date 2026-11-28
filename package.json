@@ -6,6 +6,10 @@
     "packages/*"
   ],
   "scripts": {
+    "prepare": "node scripts/install-hooks.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "check:syntax": "node scripts/check-syntax.mjs",
+    "check": "npm run check:syntax && npm run typecheck && npm test && npm run test:browser",
     "build": "npm run build --workspace @neksora/sdk-web",
     "typecheck": "npm run typecheck --workspace @neksora/sdk-web",
     "test": "npm run test --workspace @neksora/sdk-web",

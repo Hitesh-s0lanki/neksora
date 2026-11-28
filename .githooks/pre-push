@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+head_commit=$(git rev-parse HEAD)
+has_updates=false
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Ref deletion does not upload code.
+  case "$local_sha" in
+    *[!0]*) ;;
+    *) continue ;;
+  esac
+  commit=$(git rev-parse "$local_sha^{commit}")
+  if [ "$commit" != "$head_commit" ]; then
+    echo "Pre-push: check out $local_ref before pushing it so checks run on the code being uploaded." >&2
+    exit 1
+  fi
+  has_updates=true
+done
+if [ "$has_updates" = false ]; then exit 0; fi
+
+# Tests must use the committed source, not local edits masking a failure.
+if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+  echo 'Pre-push: commit or stash local changes, then push again.' >&2
+  exit 1
+fi
+echo 'Pre-push: checking JavaScript syntax, TypeScript, SDK build, unit tests, and Chromium.'
+npm run check </dev/null
