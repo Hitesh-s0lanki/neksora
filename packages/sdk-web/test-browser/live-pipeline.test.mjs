@@ -56,6 +56,9 @@ test((localTracker ? 'Built tracker' : 'Cloudflare tracker') + ' delivers sample
   await page.locator('#checkout').click();
   await page.locator('#checkout').click();
   await page.getByText('Your demo order is complete.').waitFor();
+  await page.evaluate(() => window.neksora('track', 'redaction_contract_e2e', {
+    password: 'synthetic-private-value', nested: [{ access_token: 'synthetic-private-value' }],
+  }));
   let stored = [];
   for (let attempt = 0; attempt < 40; attempt++) {
     const response = await page.request.get(origin + '/events');
@@ -63,13 +66,17 @@ test((localTracker ? 'Built tracker' : 'Cloudflare tracker') + ' delivers sample
     stored = await response.json();
     const purchase = delivered.find((event) => event.name === 'purchase');
     const pageview = delivered.find((event) => event.name === '$pageview' && event.context.page.url.includes(visit));
-    if (purchase && pageview && stored.some((event) => event.event_id === purchase.event_id) && stored.some((event) => event.event_id === pageview.event_id)) break;
+    const redacted = delivered.find((event) => event.name === 'redaction_contract_e2e');
+    if (purchase && pageview && redacted && [purchase, pageview, redacted].every((event) => stored.some((row) => row.event_id === event.event_id))) break;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  for (const name of ['$pageview', 'view_item_list', 'view_item', 'add_to_cart', 'view_cart', 'begin_checkout', 'purchase']) {
+  for (const name of ['$pageview', 'view_item_list', 'view_item', 'add_to_cart', 'view_cart', 'begin_checkout', 'purchase', 'redaction_contract_e2e']) {
     const submitted = delivered.find((event) => event.name === name);
     assert.ok(submitted, `Normal storefront actions did not emit ${name}`);
     assert.ok(stored.some((event) => event.event_id === submitted.event_id), `${name} not processed into ClickHouse`);
   }
+  const redacted = delivered.find((event) => event.name === 'redaction_contract_e2e');
+  assert.equal(redacted.properties.password, '[REDACTED]');
+  assert.ok(!JSON.stringify(delivered).includes('synthetic-private-value'));
   assert.deepEqual(errors, []);
 });

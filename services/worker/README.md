@@ -71,7 +71,9 @@ delivery can safely write again when queries use the deduplicated view.
 
 Defaults are four concurrent envelope writes, a 20-second processing deadline,
 60-second broker acknowledgment wait, and five processing attempts with five
-seconds between retries. The broker consumer permits unlimited redelivery so a
+seconds between retries. After the write, a separate bounded five-second window
+allows dead-letter publication and source acknowledgment even if the write used
+the entire processing deadline. The broker consumer permits unlimited redelivery so a
 dead-letter outage cannot exhaust a delivery ceiling and strand the source data.
 After repeated storage failures, recovery requires the dead-letter workflow rather
 than automatic continued database retries. No permanent-error classification is

@@ -98,8 +98,13 @@ func (p *Processor) Handle(ctx context.Context, msg Message) error {
 		}
 		reason = "storage_write_failed"
 	}
+	// A write may exhaust the processing deadline. Reserve a fresh, bounded
+	// finalization window for durable dead-letter publication and source ack.
+	// Consumer AckWait validation reserves at least ten seconds beyond writes.
+	finalize, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if reason != "" {
-		if err = p.DLQ.PublishDeadLetter(ctx, DeadLetter{Data: msg.Data(), Stream: metadata.Stream, Sequence: metadata.Sequence.Stream, Attempts: metadata.NumDelivered, Reason: reason}); err != nil {
+		if err = p.DLQ.PublishDeadLetter(finalize, DeadLetter{Data: msg.Data(), Stream: metadata.Stream, Sequence: metadata.Sequence.Stream, Attempts: metadata.NumDelivered, Reason: reason}); err != nil {
 			// Unlimited broker delivery allows DLQ outages to recover without losing
 			// messages at a fixed MaxDeliver ceiling.
 			_ = msg.NakWithDelay(p.RetryDelay)
@@ -108,7 +113,7 @@ func (p *Processor) Handle(ctx context.Context, msg Message) error {
 		p.Log.Warn("event batch moved to dead letters", "reason", reason, "attempt", metadata.NumDelivered)
 	}
 	// The source stays unacknowledged unless the database or DLQ has accepted it.
-	if err = msg.DoubleAck(ctx); err != nil {
+	if err = msg.DoubleAck(finalize); err != nil {
 		return errors.New("source_acknowledgment_failed")
 	}
 	if reason == "" {

@@ -85,7 +85,8 @@ Default limits:
   200 bytes; timestamps within 7 days behind / 5 minutes ahead of server time.
 - Properties and context each at most 16 KiB; at most 100 top-level properties,
   128-byte property keys, bounded nesting and arrays. Known sensitive field
-  names are rejected recursively. This is not comprehensive PII detection;
+  names are rejected recursively unless their value is the SDK's exact
+  `[REDACTED]` sentinel. Actual sensitive values remain rejected. This is not comprehensive PII detection;
   configure collectors to avoid personal data and sensitive URL contents.
 - Explicit `consent.analytics: true` required. This is a client assertion, not
   independent evidence of permission. Anonymous events cannot carry persistent

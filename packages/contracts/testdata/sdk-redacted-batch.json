@@ -1,0 +1,36 @@
+{
+  "project_key": "pk_fixture",
+  "sent_at": "2026-11-28T10:51:36.030Z",
+  "sdk": {
+    "name": "@neksora/sdk-web",
+    "version": "0.2.0"
+  },
+  "events": [
+    {
+      "schema_version": 1,
+      "event_id": "6c3b3034-b6d0-4d89-9bbd-a18c9246c074",
+      "timestamp": "2026-11-28T10:51:36.027Z",
+      "type": "track",
+      "name": "redaction_contract",
+      "mode": "anonymous",
+      "consent": {
+        "analytics": true
+      },
+      "properties": {
+        "password": "[REDACTED]",
+        "nested": [
+          {
+            "access_token": "[REDACTED]"
+          }
+        ],
+        "ordinary": "preserved"
+      },
+      "context": {
+        "page": {
+          "url": "https://shop.example/fixture"
+        },
+        "language": "en-US"
+      }
+    }
+  ]
+}

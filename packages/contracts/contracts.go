@@ -134,7 +134,11 @@ func safeJSON(raw []byte, depth int) bool {
 			key := strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(k))
 			switch key {
 			case "password", "passwd", "authorization", "cookie", "setcookie", "accesstoken", "refreshtoken", "secret", "creditcard", "cardnumber", "cvv":
-				return false
+				// The SDK preserves sensitive keys with this exact safe sentinel.
+				// Reject actual values, including objects or look-alike sentinels.
+				if redacted, ok := v.(string); !ok || redacted != "[REDACTED]" {
+					return false
+				}
 			}
 			if len(k) > 128 {
 				return false

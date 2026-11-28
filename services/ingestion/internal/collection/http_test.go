@@ -53,6 +53,9 @@ func TestBatchAcceptance(t *testing.T) {
 		status int
 	}{
 		{"accepted", nil, "https://shop.example", 202},
+		{"SDK-redacted property accepted", func(b *Batch, _ *fakeStore, _ *fakeBroker) {
+			b.Events[0].Properties["password"] = json.RawMessage(`"[REDACTED]"`)
+		}, "https://shop.example", 202},
 		{"broker outage", func(_ *Batch, _ *fakeStore, b *fakeBroker) { b.err = errors.New("offline") }, "https://shop.example", 503},
 		{"revoked key", func(_ *Batch, s *fakeStore, _ *fakeBroker) { s.err = ErrKey }, "https://shop.example", 401},
 		{"project quota", func(_ *Batch, s *fakeStore, _ *fakeBroker) { s.limited = true }, "https://shop.example", 429},

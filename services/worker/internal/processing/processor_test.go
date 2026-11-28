@@ -41,6 +41,80 @@ type testWriter struct {
 	err   error
 }
 
+type writeFunc func(context.Context, contracts.Envelope) error
+
+func (f writeFunc) Write(ctx context.Context, e contracts.Envelope) error { return f(ctx, e) }
+
+type letterFunc func(context.Context, DeadLetter) error
+
+func (f letterFunc) PublishDeadLetter(ctx context.Context, d DeadLetter) error { return f(ctx, d) }
+
+type finalizationMessage struct {
+	testMessage
+	check func(context.Context) error
+}
+
+func (m finalizationMessage) DoubleAck(ctx context.Context) error {
+	if err := m.check(ctx); err != nil {
+		return err
+	}
+	return m.testMessage.DoubleAck(ctx)
+}
+func TestFinalizationSurvivesExhaustedWriteDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		writeSucceeded, dlqFails bool
+		want                     []string
+	}{
+		{name: "timed-out final write reaches dead letters", want: []string{"write", "dlq", "ack"}},
+		{name: "dead-letter failure after write timeout remains retryable", dlqFails: true, want: []string{"write", "dlq", "retry"}},
+		{name: "completed write can acknowledge after caller cancellation", writeSucceeded: true, want: []string{"write", "ack"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, _ := json.Marshal(testutil.Envelope())
+			calls := []string{}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+			defer cancel()
+			check := func(ctx context.Context) error {
+				if ctx.Err() != nil {
+					t.Error("finalization received an expired context")
+					return ctx.Err()
+				}
+				deadline, ok := ctx.Deadline()
+				if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 5*time.Second {
+					t.Error("finalization must have a fresh bounded deadline")
+				}
+				return nil
+			}
+			p := Processor{Writer: writeFunc(func(ctx context.Context, _ contracts.Envelope) error {
+				calls = append(calls, "write")
+				<-ctx.Done()
+				if tc.writeSucceeded {
+					return nil
+				}
+				return ctx.Err()
+			}), DLQ: letterFunc(func(ctx context.Context, _ DeadLetter) error {
+				calls = append(calls, "dlq")
+				if err := check(ctx); err != nil {
+					return err
+				}
+				if tc.dlqFails {
+					return errors.New("unavailable")
+				}
+				return nil
+			}), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 5, MaxEvents: 100, RetryDelay: time.Second}
+			msg := finalizationMessage{testMessage: testMessage{data: raw, attempt: 5, calls: &calls}, check: check}
+			err := p.Handle(ctx, msg)
+			if (err != nil) != tc.dlqFails {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(calls, tc.want) {
+				t.Fatalf("operations %v want %v", calls, tc.want)
+			}
+		})
+	}
+}
+
 func (w testWriter) Write(context.Context, contracts.Envelope) error {
 	*w.calls = append(*w.calls, "write")
 	return w.err
