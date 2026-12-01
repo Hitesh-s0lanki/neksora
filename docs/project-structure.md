@@ -59,7 +59,7 @@ Realtime-data-streaming/
 │   │   └── README.md
 │   │
 │   ├── contracts/                    # Shared API/event schema definitions
-│   ├── go-platform/                  # Shared Go logging, tenant and DB utilities
+│   ├── go-platform/                  # Shared Go logging, project and DB utilities
 │   └── ui/                           # Shared dashboard components
 │
 ├── services/
@@ -76,7 +76,6 @@ Realtime-data-streaming/
 │   │   ├── cmd/server/
 │   │   ├── internal/
 │   │   │   ├── auth/
-│   │   │   ├── organizations/
 │   │   │   ├── projects/
 │   │   │   ├── analytics/
 │   │   │   ├── customers/
@@ -112,7 +111,7 @@ Realtime-data-streaming/
 │
 ├── databases/
 │   ├── postgres/
-│   │   └── migrations/               # Projects, permissions, profiles and jobs
+│   │       └── migrations/               # Projects, profiles, audit and jobs
 │   └── clickhouse/
 │       └── migrations/               # Events and analytics tables
 │
@@ -163,7 +162,7 @@ Create planned directories when their implementation begins. The `dist/` listing
 | --- | --- | --- | --- |
 | Dashboard | Next.js / TypeScript | Project setup, analytics reports, customer profiles, segments, and installation debugger | Planned |
 | Ingestion API | Go | Receive browser SDK events, validate project keys and payloads, enforce collection rules and rate limits, and acknowledge JetStream acceptance | Initial collector implemented; server credentials and hosting planned |
-| Backend API | Go | Authentication, organizations, projects, permissions, analytics queries, customer profiles, identity operations, and segment definitions | Planned |
+| Backend API | Go | Authentication, projects, analytics queries, customer profiles, identity operations, and segment definitions | Planned |
 | Worker | Go | Consume accepted events, write retry-safe ClickHouse batches, retry failures, and persist dead letters | Initial worker implemented; enrichment and profile updates planned |
 | Intelligence + MCP | Python | Evidence-backed AI investigations and governed tools for external agents | Planned for AI phase |
 
@@ -175,7 +174,7 @@ The worker does not need a public HTTP endpoint. The SDK is a distributed client
 
 | Component | Purpose | Initial approach |
 | --- | --- | --- |
-| PostgreSQL | Organizations, projects, permissions, identity mappings, profiles, segment definitions, and job state | Required |
+| PostgreSQL | Projects, identity mappings, profiles, segment definitions, and job state | Required |
 | ClickHouse | Event storage and analytical queries, including funnels and retention | Required |
 | Durable event queue | Buffer accepted events for retryable processing | Required capability; NATS JetStream initially |
 | Redis | Shared cache, rate limits, and ephemeral state | Add if justified by deployment needs |
@@ -263,3 +262,15 @@ When demand and operational needs justify independent deployments, extract:
 | Replay processing | Large payloads, separate storage, sampling, and retention |
 
 These are later architectural options, not required initial services. The immediate next foundation component is production ingestion with durable event acceptance, followed by processing and storage.
+
+## Backend implementation update — 29 November 2026
+
+The management backend is now Python FastAPI in `services/backend/`, replacing the
+previously proposed Go backend for this boundary. `apps/dashboard/` uses Next.js
+and Clerk for authentication. PostgreSQL stores single-owner projects: each
+project is owned by exactly one signed-in Clerk user (`owner_user_id`), and every
+signed-in user sees and manages only their own projects. There are no
+organizations, memberships, invitations, or Clerk Organizations. The backend
+shares collector project settings and hashed collection keys.
+The Go ingestion and worker boundaries stay
+in place. See [backend setup](../services/backend/README.md).

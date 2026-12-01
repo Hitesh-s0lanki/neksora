@@ -87,7 +87,7 @@ jobs:
           for manifest in SHA256SUMS-*; do sha256sum --check "$manifest"; done
           cat SHA256SUMS-* > SHA256SUMS
           test "$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 8
-          test "$(find . -maxdepth 1 -name '*.tgz' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -name '*.tgz' | wc -l)" -eq 2
       - name: Publish the tested release assets
         env:
           GH_TOKEN: ${{ github.token }}

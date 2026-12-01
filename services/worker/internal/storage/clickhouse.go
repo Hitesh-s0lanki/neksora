@@ -9,9 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -62,42 +59,15 @@ func (s *ClickHouse) Ready(ctx context.Context) error {
 	if err := s.Conn.Exec(ctx, "SELECT * FROM "+s.Database+".events LIMIT 0"); err != nil {
 		return errors.New("ClickHouse event schema is unavailable; run worker migrations")
 	}
-	return nil
-}
-func (s *ClickHouse) Migrate(ctx context.Context, dir string) error {
-	if !config.ValidDatabase(s.Database) {
-		return errors.New("invalid database name")
+	var steps uint64
+	if err := s.Conn.QueryRow(ctx, "SELECT uniqExact(step) FROM "+s.Database+".schema_migrations WHERE name='003_retention_sessions.sql' AND step IN (1,2,3)").Scan(&steps); err != nil || steps != 3 {
+		return errors.New("ClickHouse lifecycle migrations are incomplete; run worker migrations")
 	}
-	if err := s.Conn.Exec(ctx, "CREATE DATABASE IF NOT EXISTS "+s.Database); err != nil {
-		return errors.New("cannot create ClickHouse database")
+	if err := s.Conn.Exec(ctx, "SELECT * FROM "+s.Database+".sessions LIMIT 0"); err != nil {
+		return errors.New("ClickHouse session schema is unavailable")
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-	if err != nil || len(files) == 0 {
-		return errors.New("no ClickHouse migrations found")
-	}
-	sort.Strings(files)
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			return errors.New("cannot read ClickHouse migration")
-		}
-		// Initial migrations contain no string literals with semicolons. Strip SQL
-		// line comments before executing statements individually (native protocol).
-		lines := strings.Split(string(raw), "\n")
-		for i, line := range lines {
-			if strings.HasPrefix(strings.TrimSpace(line), "--") {
-				lines[i] = ""
-			}
-		}
-		sql := strings.ReplaceAll(strings.Join(lines, "\n"), "{database}", s.Database)
-		for _, statement := range strings.Split(sql, ";") {
-			if strings.TrimSpace(statement) == "" {
-				continue
-			}
-			if err = s.Conn.Exec(ctx, statement); err != nil {
-				return errors.New("ClickHouse migration failed: " + filepath.Base(file))
-			}
-		}
+	if err := s.Conn.Exec(ctx, "SELECT customer_id FROM "+s.Database+".analytics_events LIMIT 0"); err != nil {
+		return errors.New("customer identity migration unavailable; run worker migrations")
 	}
 	return nil
 }
@@ -108,15 +78,11 @@ func (s *ClickHouse) Write(ctx context.Context, e contracts.Envelope) error {
 	}
 	hash := sha256.Sum256(raw)
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"insert_deduplication_token": hex.EncodeToString(hash[:]), "async_insert": 0}))
-	batch, err := s.Conn.PrepareBatch(ctx, "INSERT INTO "+s.Database+".events_raw (organization_id, project_id, environment, event_id, schema_version, timestamp, received_at, version, type, name, mode, anonymous_id, user_id, group_id, properties, context, sdk_name, sdk_version)")
+	batch, err := s.Conn.PrepareBatch(ctx, "INSERT INTO "+s.Database+".events_raw (project_id, environment, event_id, schema_version, timestamp, received_at, version, type, name, mode, anonymous_id, user_id, group_id, properties, context, sdk_name, sdk_version)")
 	if err != nil {
 		return errors.New("cannot prepare ClickHouse event batch")
 	}
 	defer batch.Close()
-	org, err := uuid.Parse(e.OrganizationID)
-	if err != nil {
-		return errors.New("invalid organization UUID")
-	}
 	project, err := uuid.Parse(e.ProjectID)
 	if err != nil {
 		return errors.New("invalid project UUID")
@@ -134,7 +100,7 @@ func (s *ClickHouse) Write(ctx context.Context, e contracts.Envelope) error {
 		if err != nil {
 			return errors.New("invalid event context")
 		}
-		if err = batch.Append(org, project, e.Environment, id, uint16(event.SchemaVersion), event.Timestamp.UTC(), e.ReceivedAt.UTC(), uint64(e.ReceivedAt.UnixMicro()), event.Type, event.Name, event.Mode, event.AnonymousID, event.UserID, event.GroupID, string(properties), string(eventContext), e.SDK.Name, e.SDK.Version); err != nil {
+		if err = batch.Append(project, e.Environment, id, uint16(event.SchemaVersion), event.Timestamp.UTC(), e.ReceivedAt.UTC(), uint64(e.ReceivedAt.UnixMicro()), event.Type, event.Name, event.Mode, event.AnonymousID, event.UserID, event.GroupID, string(properties), string(eventContext), e.SDK.Name, e.SDK.Version); err != nil {
 			return errors.New("cannot append ClickHouse event")
 		}
 	}

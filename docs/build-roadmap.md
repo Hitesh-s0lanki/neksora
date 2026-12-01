@@ -27,7 +27,7 @@ The sequence is a recommended implementation order, not a requirement to defer s
   - **Done when:** The target audience, first release features, and acceptance flow are documented.
 - [ ] **02. Define operating targets.** Record expected daily and peak event volume, maximum event and batch size, retention, acceptable event freshness, availability expectations, and initial hosting budget.
   - **Done when:** Initial measurable targets and assumptions are written down; unvalidated estimates are labeled.
-- [ ] **03. Write the technical architecture.** Create `docs/architecture.md` covering service boundaries, data flow, tenant scope, durability, processing guarantees, failure recovery, and storage ownership. Use PostgreSQL for the initial durable queue.
+- [ ] **03. Write the technical architecture.** Create `docs/architecture.md` covering service boundaries, data flow, project scope, durability, processing guarantees, failure recovery, and storage ownership. Use PostgreSQL for the initial durable queue.
   - **Done when:** The path from event submission to dashboard results and its failure behavior are explicit.
 - [ ] **04. Create shared event contracts.** Add `packages/contracts/` using `packages/sdk-web/src/types.ts` as the starting point. Define canonical wire schemas, versions, required fields, timestamps, limits, examples, and the approach for language bindings. Keep SDK types aligned.
   - **Done when:** Valid and invalid example payloads can be checked consistently against the contract.
@@ -44,19 +44,19 @@ Implementation update (28 November 2026): the initial collector now publishes to
   - **Done when:** Both databases start locally, retain data across container recreation, and have documented connection settings.
 - [ ] **08. Set up migrations.** Add PostgreSQL and ClickHouse migration directories and repeatable commands. Document migration ordering and recovery procedures.
   - **Done when:** A fresh database can be initialized and an existing database upgraded using documented commands.
-- [ ] **09. Create initial operational tables.** Add organizations, projects, collection keys, environments, and project privacy/settings records in PostgreSQL. Include tenant ownership and key lifecycle fields.
+- [ ] **09. Create initial operational tables.** Add projects, collection keys, environments, and project privacy/settings records in PostgreSQL. Include project ownership and key lifecycle fields.
   - **Done when:** Development projects can be provisioned and collection settings can be resolved by project key.
 - [ ] **10. Create the durable queue.** Define accepted event/batch storage, processing status, attempt count, availability time, leases, and failure metadata. Define queue retention and cleanup.
   - **Done when:** Work survives restarts and can be claimed safely by multiple workers without losing abandoned work.
 - [ ] **11. Bootstrap ingestion.** Create `services/ingestion/` with configuration, structured logging, health/readiness endpoints, database connections, and graceful shutdown.
   - **Done when:** The service starts from documented configuration and reports unavailable dependencies correctly.
 - [ ] **12. Validate collection keys.** Resolve project ownership, active/revoked state, environment, and collection configuration. Keep public browser keys distinct from privileged server credentials.
-  - **Done when:** Unknown, revoked, or disabled keys are rejected and accepted events receive server-resolved tenant/project scope.
+  - **Done when:** Unknown, revoked, or disabled keys are rejected and accepted events receive server-resolved project/environment scope.
 - [ ] **13. Validate events on the server.** Enforce schemas, size limits, timestamps, property limits, redaction, privacy modes, and configured collection rules. Treat browser consent and identity claims as untrusted inputs; enforce what the server can verify and document remaining trust boundaries.
   - **Done when:** Invalid or disallowed data is rejected or sanitized according to the API contract, with useful diagnostics.
 - [ ] **14. Implement durable acceptance.** Commit accepted work to PostgreSQL before returning success. Return retryable failures when durable acceptance cannot be confirmed, preserving stable event IDs across resubmission.
   - **Done when:** Every acknowledged event remains available after an ingestion restart, and uncertain outcomes can be retried safely.
-- [ ] **15. Add ingestion protection.** Enforce rate limits, tenant quotas, request timeouts, bounded resource use, overload handling, and browser CORS policy. Do not treat Origin headers as proof of authentication.
+- [ ] **15. Add ingestion protection.** Enforce rate limits, project quotas, request timeouts, bounded resource use, overload handling, and browser CORS policy. Do not treat Origin headers as proof of authentication.
   - **Done when:** Oversized, excessive, and overloaded requests fail predictably without exhausting the service.
 - [ ] **16. Connect the SDK to ingestion.** Configure the existing demo to exercise the production collection endpoint while retaining clear documentation of the memory-only receiver. Verify consent, delivery, retry, and rejection behavior.
   - **Done when:** Real browser events enter the durable queue through the production ingestion service.
@@ -67,7 +67,7 @@ Implementation update (28 November 2026): the initial collector now publishes to
 
 - [ ] **17. Bootstrap the worker.** Create `services/worker/` with queue claiming, leases, bounded concurrency, configuration, shutdown, and crash recovery.
   - **Done when:** Multiple worker instances can process work and reclaim expired leases safely.
-- [ ] **18. Create ClickHouse event storage.** Define tenant/project fields, stable event IDs, event and receipt timestamps, properties, partitioning, ordering, and retention policies using expected query patterns.
+- [ ] **18. Create ClickHouse event storage.** Define project/environment fields, stable event IDs, event and receipt timestamps, properties, partitioning, ordering, and retention policies using expected query patterns.
   - **Done when:** Migrations create usable tables and representative project-scoped queries return the expected data.
 - [ ] **19. Implement retry-safe writes.** Batch event writes and choose explicit deduplication semantics. Account for the chosen ClickHouse engine's behavior so retried deliveries do not inflate reported metrics.
   - **Done when:** Repeated processing of the same event IDs produces correct analytics counts.
@@ -84,21 +84,31 @@ Implementation update (28 November 2026): the initial collector now publishes to
 
 ## Phase 4 — Backend and analytics dashboard
 
+Implementation update (29 November 2026): `services/backend/` now provides FastAPI
+management APIs, single-owner projects/settings, and collection-key lifecycle
+APIs. `apps/dashboard/` provides the Next.js management
+UI with Clerk authentication. Every signed-in user sees and manages only their own
+projects; memberships, invitations, and Clerk Organizations have been removed.
+See [setup and verification](../services/backend/README.md).
+Live Clerk sign-in verification still requires application keys. Audit records
+and analytics reports remain separate work;
+the broader unchecked items below retain those requirements.
+
 - [ ] **24. Bootstrap the backend API.** Create `services/backend/` with configuration, authentication integration points, database access, structured errors, pagination, health checks, and API documentation.
   - **Done when:** A documented authenticated endpoint works through the service with consistent errors.
-- [ ] **25. Implement accounts and tenant permissions.** Add login, organizations, memberships, team invitations, roles, and project access checks. Add audit records for sensitive operations.
-  - **Done when:** Authorized members can access their projects and cross-tenant reads/writes are denied, including in background jobs.
+- [ ] **25. Implement accounts and project ownership.** Add login, owner-scoped projects, and project access checks. Add audit records for sensitive operations.
+  - **Done when:** A signed-in user can access only their own projects and cross-project reads/writes are denied, including in background jobs.
 - [ ] **26. Implement project management.** Add project creation, privacy and collection settings, development/production separation, and key rotation/revocation APIs.
   - **Done when:** An authorized user can manage a project and its changes are enforced by ingestion.
-- [ ] **27. Bootstrap the dashboard.** Create `apps/dashboard/` with Next.js/TypeScript, authentication, organization/project selection, navigation, and loading, empty, and error states. Update JavaScript workspaces as needed.
-  - **Done when:** A user can sign in and navigate only projects they may access.
+- [ ] **27. Bootstrap the dashboard.** Create `apps/dashboard/` with Next.js/TypeScript, authentication, project selection, navigation, and loading, empty, and error states. Update JavaScript workspaces as needed.
+  - **Done when:** A user can sign in and navigate only their own projects.
 - [ ] **28. Build installation onboarding.** Generate a project-specific script snippet, explain consent configuration, and show first-event verification. Add the necessary project settings and key-management UI.
   - **Done when:** A new user can create a project, install the SDK on a test site, and confirm receipt.
 - [ ] **29. Build the live debugger.** Show accepted versus processed status, timestamps, event details, and collection errors. Mask sensitive fields and bound refresh/query cost.
   - **Done when:** A user can diagnose a submitted event and distinguish queue acceptance from query availability.
 - [ ] **30. Define metric semantics.** Document visitors, sessions, page views, engagement, bounce rate, conversions, timezone boundaries, and anonymous-mode limitations.
   - **Done when:** Each displayed metric has an explicit definition and worked example.
-- [ ] **31. Build core analytics APIs.** Implement totals, time series, top pages, referrers, campaigns, devices, and geographic breakdowns where supported. Enforce tenant filters, date limits, and query budgets.
+- [ ] **31. Build core analytics APIs.** Implement totals, time series, top pages, referrers, campaigns, devices, and geographic breakdowns where supported. Enforce project filters, date limits, and query budgets.
   - **Done when:** Representative datasets produce expected metrics within measured query limits.
 - [ ] **32. Build the traffic dashboard.** Add reports, date ranges, comparisons, filters, freshness indicators, and clear empty/error states.
   - **Done when:** A user can inspect their site's traffic and understand the selected period and data freshness.
@@ -107,20 +117,20 @@ Implementation update (28 November 2026): the initial collector now publishes to
 - [ ] **34. Complete privacy lifecycle controls.** Implement retention, authorized export/deletion jobs, consent-withdrawal behavior where applicable, and deletion protection across queued work, retries, and replay. Document backup expiry.
   - **Done when:** An authorized export/deletion can be tracked to completion and removed data is not recreated by pending work.
 
-**Milestone:** Analytics foundation complete: a customer can install the SDK and reliably inspect website activity with tenant isolation and privacy controls.
+**Milestone:** Analytics foundation complete: a customer can install the SDK and reliably inspect website activity with project isolation and privacy controls.
 
 ## Phase 5 — Customer intelligence
 
 - [ ] **35. Implement trusted identity association.** Define authorized identity sources, consent eligibility, linking rules, conflict handling, merge history, and controlled correction/splitting. Do not authorize profile merges from a browser-supplied user ID alone.
   - **Done when:** Verified eligible identities link correctly, unsafe associations are rejected, and changes are auditable.
 - [ ] **36. Build Customer 360.** Add profiles, permitted attributes, customer search, account associations, event timelines, lifecycle summaries, and identity history.
-  - **Done when:** An authorized user can inspect one customer's eligible activity and attributes without crossing tenant boundaries.
+  - **Done when:** An authorized user can inspect one customer's eligible activity and attributes without crossing project boundaries.
 - [ ] **37. Add funnels and journeys.** Define step ordering, conversion windows, exclusions, time-to-convert, and path exploration with bounded queries.
   - **Done when:** Known example journeys produce correct funnel counts, drop-off, and paths.
 - [ ] **38. Add cohorts and retention.** Define cohort entry, return activity, intervals, timezone behavior, and incomplete periods.
   - **Done when:** Example cohorts match expected retention calculations and reports identify incomplete periods.
 - [ ] **39. Build basic segmentation.** Add attribute/event rules, nested AND/OR conditions, exclusions, time windows, previews, static/dynamic membership, refresh jobs, and history.
-  - **Done when:** Saved rules produce expected members and membership updates are reproducible and tenant-scoped.
+  - **Done when:** Saved rules produce expected members and membership updates are reproducible and project-scoped.
 
 ## Phase 6 — Server sources and one useful integration
 
@@ -137,7 +147,7 @@ Implementation update (28 November 2026): the initial collector now publishes to
 
 - [ ] **44. Create the intelligence service.** Add `services/intelligence/` with Python dependencies, service configuration, tests, and assistant/tool modules. Move or remove root Python scaffolding unless it has a documented repository-wide purpose.
   - **Done when:** The service runs independently using its own documented dependency/configuration setup.
-- [ ] **45. Create governed analytics tools.** Call authorized backend operations with tenant scope, role checks, masking, timeouts, query budgets, and auditing. Keep analytics access read-only by default.
+- [ ] **45. Create governed analytics tools.** Call authorized backend operations with project scope, role checks, masking, timeouts, query budgets, and auditing. Keep analytics access read-only by default.
   - **Done when:** Tool calls obey the same access restrictions as the dashboard and cannot bypass backend controls.
 - [ ] **46. Build the analytics assistant.** Answer questions with retrieved metrics, definitions, filters, time ranges, freshness, and supporting evidence. Handle missing or insufficient data explicitly.
   - **Done when:** Representative answers can be checked against their underlying authorized queries and results.
@@ -171,7 +181,7 @@ These accompany implementation; they are not work to postpone until task 55.
 
 - [ ] **CI and quality checks.** Start with existing SDK build/type/test checks. Add Go, migrations, cross-service tests, dashboard, and Python checks as components appear. Run checks appropriate to each change.
 - [ ] **Observability.** From the first service, add structured logs and metrics for accepted/rejected events, queue depth/age, retries, dead letters, processing lag, query latency, and freshness. Add useful traces, dashboards, and actionable alerts as the pipeline grows.
-- [ ] **Security and tenant isolation.** Verify authorization in APIs, queries, jobs, exports, integrations, and AI tools. Use managed secrets, scoped credentials, encrypted transport, restricted database access, and audit trails. Keep sensitive event contents out of logs.
+- [ ] **Security and project isolation.** Verify authorization in APIs, queries, jobs, exports, integrations, and AI tools. Use managed secrets, scoped credentials, encrypted transport, restricted database access, and audit trails. Keep sensitive event contents out of logs.
 - [ ] **Privacy enforcement.** Apply data minimization, consent/mode rules, retention, and deletion protections from initial collection onward. Task 34 completes user-facing lifecycle operations; it does not start privacy work.
 - [ ] **Performance and capacity.** Benchmark ingestion, the PostgreSQL queue, batching, query cost, and dashboard freshness against task 02 targets. Include overload/recovery behavior and SDK size/browser overhead. Add Kafka, Redis, replicas, or extracted services only when measurements justify them.
 - [ ] **Deployment and recovery before external onboarding.** Add service images, production configuration, staging, migration procedures, secrets, backups, restore verification, monitoring, and incident runbooks. Choose capacity and availability from measured needs; a single VM is not highly available.

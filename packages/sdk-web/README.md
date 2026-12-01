@@ -71,6 +71,13 @@ For an alternative installation without a command queue:
 ></script>
 ```
 
+Add `data-collect-campaigns="true"` to opt into all five standard UTM parameters
+(source, medium, campaign, term and content). The default is disabled. The
+dashboard installation screen can generate this attribute. Use identified mode
+with the project identity policy enabled for DAU and realtime unique-user counts;
+anonymous mode has no persistent person identifier. See
+[analytics reports and activation](../../docs/analytics-dimensions.md#daily-and-realtime-activity-reports).
+
 This also starts collecting automatically. Call `window.neksora` after the script loads, or use the queue installation above for early calls. Add `data-consent="pending"` to pause until your application enables collection, or `data-consent="denied"` to disable collection and clear previous identity. `data-consent="granted"` explicitly enables collection. Unrecognized attribute values leave collection paused.
 
 The global name is `neksora`. Duplicate inclusions reuse the already installed client; load it once per page to avoid unnecessary downloads. Script-command errors produce a generic console warning; package calls throw for invalid arguments/configuration.
@@ -213,7 +220,9 @@ Engagement is a duration signal, not a precomputed engaged-session/bounce metric
 
 Scroll defaults to `[90]`; custom thresholds must be within 1–100. Short pages fitting entirely in the viewport do not emit scroll events. Outbound classification compares hostnames; subdomains count as outbound. Downloads take precedence over outbound clicks, so one click emits one event. `mailto:`, `tel:`, and non-HTTP(S) URLs are skipped. The collectors do not prevent navigation or form submission. Programmatic submissions that do not dispatch a submit event (including custom fetch-based forms) require explicit application tracking.
 
-Forms, site search, native video, page title, device context, and campaign values require opt-in. Device context reports approximate browser family, OS family, device class and viewport dimensions using browser-provided information. It is not authoritative device detection or IP geolocation.
+Forms, site search, native video, page title, device context, and campaign values require opt-in. Device context reports browser/OS families and available versions, device class, viewport/screen dimensions, pixel ratio and touch support using browser-provided information. Detection is approximate; raw user-agent strings are not sent.
+
+Browser IANA `context.timezone` and `context.timezone_offset_minutes` are collected by default; disable them with `collectTimezone: false`. Offsets are minutes east of UTC. Ingestion adds approximate IP-derived `context.geo` independently. See [event dimensions and identity](../../docs/analytics-dimensions.md) for location setup, unavailable-field statuses, session behavior and correct unique-user queries.
 
 Native video listeners are delegated, so dynamically added videos are covered. Progress measures playback position, not verified watched time. Native seek jumps are not credited as crossed progress thresholds. Source changes reset native milestones. Replay of the same source in the same page instance does not duplicate start/completion. Live/unknown-duration media can emit start/completion but have no percentage milestones.
 
@@ -287,6 +296,32 @@ By default, events also include `context.session`; automatic lifecycle events ca
 
 The wire field `consent.analytics: true` indicates that client collection was enabled, including by default; it does not prove a visitor explicitly opted in.
 
-The future production receiver must validate project keys, origin eligibility, payload schemas, quotas, consent/mode rules, and tenant scope. Never trust the browser's fields as authorization. Deduplicate by project and event ID, and return 2xx only after durable acceptance of the entire batch. Partial batch acceptance is not supported by this SDK.
+The future production receiver must validate project keys, origin eligibility, payload schemas, quotas, consent/mode rules, and project scope. Never trust the browser's fields as authorization. Deduplicate by project and event ID, and return 2xx only after durable acceptance of the entire batch. Partial batch acceptance is not supported by this SDK.
 
 For cross-origin ingestion, handle `OPTIONS` and return appropriate `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST, OPTIONS`, and `Access-Control-Allow-Headers: Content-Type`. Expose `Retry-After` with `Access-Control-Expose-Headers` if used. Add the collector origin to the site's CSP `connect-src` and script host to `script-src`. Endpoints require HTTPS, with HTTP permitted only on localhost/loopback for development.
+
+### Stable customer tracking and profile email
+
+Use the same immutable application account ID in `identify()` on every device.
+The worker resolves it to a project-scoped internal customer UUID; the browser's
+visitor and session UUIDs remain separate. A previous-account marker detects
+account changes after reload, but you must identify again after auth restoration.
+Reset on logout. Reset in another tab clears identity without revoking permission;
+explicit withdrawal uses a separate non-identifying denial marker. Continuous
+sessions have a 24-hour maximum in addition to the idle timeout.
+
+`getSessionId()`, `getAnonymousId()` and `getUserId()` return existing in-memory
+values without allocating IDs. With Web Locks, capture is queued asynchronously;
+await `flush()` before reading IDs when you need the preceding capture completed.
+The script command `neksora('flush')` returns a promise too. Cross-tab session
+initialization is best effort on browsers without Web Locks.
+
+Email remains redacted by default. To collect a profile email, initialize with
+`collectUserEmail: true`, enable the project's separate **Allow profile email**
+permission, and call `identify(user.id, { email: user.email })`. `$email` is also
+accepted as an identify-only input alias. `email: null` removes the current value.
+Email on ordinary events/nested properties stays redacted; custom system-property
+names such as `$session_id` and `$customer_id` are reserved.
+
+See the [tracking delivery plan](../../implementation.md) for migrations,
+predefined properties, identity conflicts, privacy boundaries and deployment.

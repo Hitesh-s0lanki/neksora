@@ -183,7 +183,6 @@ func TestEnvelopeValidation(t *testing.T) {
 		}, true},
 		{"unknown version", func(e *contracts.Envelope) { e.Version = 2 }, false},
 		{"invalid project scope", func(e *contracts.Envelope) { e.ProjectID = "bad" }, false},
-		{"invalid organization scope", func(e *contracts.Envelope) { e.OrganizationID = "bad" }, false},
 		{"missing environment", func(e *contracts.Envelope) { e.Environment = "" }, false},
 		{"future receipt", func(e *contracts.Envelope) { e.ReceivedAt = e.ReceivedAt.Add(time.Hour) }, false},
 		{"invalid event", func(e *contracts.Envelope) { e.Events[0].Consent.Analytics = false }, false},
@@ -204,5 +203,38 @@ func TestEnvelopeValidation(t *testing.T) {
 	raw = append(raw, []byte(` {}`)...)
 	if _, err := Decode(raw, 100, time.Now()); err == nil {
 		t.Fatal("trailing JSON accepted")
+	}
+}
+
+func TestServerProvenance(t *testing.T) {
+	envelope := testutil.Envelope()
+	envelope.Source = "server"
+	envelope.Events[0].Context = map[string]json.RawMessage{"source": json.RawMessage(`"server"`)}
+	raw, _ := json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err != nil {
+		t.Fatal("server event rejected", err)
+	}
+	envelope.Source = ""
+	raw, _ = json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err == nil {
+		t.Fatal("untrusted envelope claimed server provenance")
+	}
+}
+
+func TestDecodeRequiresTrustedEmailPermission(t *testing.T) {
+	envelope := testutil.Envelope()
+	event := &envelope.Events[0]
+	event.Mode = "identified"
+	event.Type = "identify"
+	event.UserID = "account"
+	event.Properties["email"] = json.RawMessage(`"name@example.com"`)
+	raw, _ := json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err == nil {
+		t.Fatal("email accepted without trusted policy")
+	}
+	envelope.EmailAllowed = true
+	raw, _ = json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err != nil {
+		t.Fatal(err)
 	}
 }

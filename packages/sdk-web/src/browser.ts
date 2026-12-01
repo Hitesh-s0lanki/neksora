@@ -2,7 +2,7 @@ import { createAnalytics, type AnalyticsClient } from './index.js';
 import type { Properties, SDKOptions, EcommerceEventName, EcommerceProperties, YouTubePlayer } from './types.js';
 
 type Command = [string, ...unknown[]];
-type Tracker = ((...command: Command) => void) & { q?: Command[]; loaded?: boolean };
+type Tracker = ((...command: Command) => unknown) & { q?: Command[]; loaded?: boolean };
 const host = window as Window & { neksora?: Tracker };
 // Duplicate script inclusions reuse the installed client instead of leaking collectors.
 if (!host.neksora?.loaded) {
@@ -18,6 +18,9 @@ if (!host.neksora?.loaded) {
           client = next;
           break;
         }
+        case 'getSessionId': return client?.getSessionId();
+        case 'getAnonymousId': return client?.getAnonymousId();
+        case 'getUserId': return client?.getUserId();
         case 'track': client?.track(args[0] as string, args[1] as Properties); break;
         case 'ecommerce': client?.ecommerce(args[0] as EcommerceEventName, args[1] as EcommerceProperties); break;
         case 'attachYouTube': client?.attachYouTube(args[0] as YouTubePlayer); break;
@@ -27,7 +30,7 @@ if (!host.neksora?.loaded) {
         case 'setConsent': client?.setConsent(args[0] as boolean); break;
         case 'optOut': client?.optOut(); break;
         case 'reset': client?.reset(); break;
-        case 'flush': void client?.flush(); break;
+        case 'flush': return client?.flush();
         case 'destroy': client?.destroy(); client = undefined; break;
         default: console.warn('[neksora] Unknown SDK command');
       }
@@ -42,6 +45,8 @@ if (!host.neksora?.loaded) {
       projectKey: script.dataset.projectKey,
       endpoint: script.dataset.endpoint,
       mode: script.dataset.mode ?? 'anonymous',
+      collectCampaigns: script.dataset.collectCampaigns === 'true',
+      collectUserEmail: script.dataset.collectUserEmail === 'true',
       consent: script.dataset.consent === undefined ? undefined
         : script.dataset.consent === 'granted' ? true : script.dataset.consent === 'denied' ? false : 'pending',
     });

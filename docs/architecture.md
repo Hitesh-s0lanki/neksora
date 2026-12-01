@@ -38,7 +38,7 @@ process restarts but is not highly available or protection against disk loss.
 Workers share a durable explicit-ack pull consumer, validate the internal envelope,
 write synchronous ClickHouse batches, and acknowledge only after successful writes.
 `ReplacingMergeTree` and the `events` view using `FINAL` provide immediate
-deduplicated analytics by organization/project/event ID. A crash after writing and
+deduplicated analytics by project/event ID. A crash after writing and
 before acknowledgment can repeat processing without inflating counts through that
 view. Native inserts also carry stable envelope deduplication tokens.
 

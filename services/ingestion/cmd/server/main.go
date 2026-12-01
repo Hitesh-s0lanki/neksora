@@ -15,6 +15,7 @@ import (
 	"github.com/neksora/neksora/services/ingestion/internal/broker"
 	"github.com/neksora/neksora/services/ingestion/internal/collection"
 	"github.com/neksora/neksora/services/ingestion/internal/config"
+	"github.com/neksora/neksora/services/ingestion/internal/geolocation"
 )
 
 func main() {
@@ -56,7 +57,18 @@ func run(log *slog.Logger) error {
 	if n.Ready(startup) != nil {
 		return errors.New("JetStream stream not ready; run broker-init and check stream configuration")
 	}
-	api := &collection.API{Store: store, Broker: n, Log: log, MaxBody: c.MaxBody, MaxEvents: c.MaxEvents, Timeout: c.RequestTimeout, Slots: make(chan struct{}, c.MaxInflight)}
+	geo := geolocation.Enricher{TrustedProxies: c.TrustedProxies}
+	if c.GeoIPDB != "" {
+		database, err := geolocation.Open(c.GeoIPDB)
+		if err != nil {
+			return err
+		}
+		defer database.Close()
+		geo.Database = database
+	} else {
+		log.Warn("GeoIP enrichment disabled; configure INGESTION_GEOIP_DB")
+	}
+	api := &collection.API{Geo: geo, Store: store, Broker: n, Log: log, MaxBody: c.MaxBody, MaxEvents: c.MaxEvents, Timeout: c.RequestTimeout, Slots: make(chan struct{}, c.MaxInflight)}
 	server := &http.Server{Addr: c.Addr, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: c.RequestTimeout, WriteTimeout: c.RequestTimeout + time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	result := make(chan error, 1)
 	go func() { result <- server.ListenAndServe() }()
@@ -71,7 +83,7 @@ func run(log *slog.Logger) error {
 			}
 			return errors.New("HTTP server failed to listen or serve")
 		case <-ticker.C:
-			log.Info("ingestion counters", "accepted_events", api.Accepted.Load(), "rejected_requests", api.Rejected.Load())
+			log.Info("ingestion counters", "accepted_events", api.Accepted.Load(), "rejected_requests", api.Rejected.Load(), "suppressed_events", api.Suppressed.Load())
 		case <-ctx.Done():
 			shutdown, done := context.WithTimeout(context.Background(), 15*time.Second)
 			err := server.Shutdown(shutdown)

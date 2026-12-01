@@ -11,7 +11,7 @@
     neksora('init', {
       projectKey: window.NEKSORA_DEMO.projectKey,
       endpoint: new URL(window.NEKSORA_DEMO.endpoint, location.origin).href,
-      mode: 'anonymous',
+      mode: window.NEKSORA_DEMO.privacyMode,
       collectCampaigns: true, collectPageTitle: true, collectDeviceInfo: true,
       enhancedMeasurement: { scroll: [25, 50, 75, 90], outboundClicks: true, downloads: true, forms: true, siteSearch: true },
       flushIntervalMs: 1000,
@@ -58,7 +58,7 @@
     <section id="our-story" class="story shell"><div class="story-art" aria-hidden="true"><span>f<span>&</span>f.</span><p>LESS NOISE.<br>MORE EVERYDAY.</p></div><div class="story-copy"><p class="eyebrow">OUR PERSPECTIVE</p><h2>Life happens<br>in the little things.</h2><p>The first cup of the morning. A bag by the door. A light left on for the evening. We’re here for the objects that make ordinary moments feel a little more your own.</p><a class="text-link" href="/sample.txt" download>Read our field guide <span aria-hidden="true">↗</span></a></div></section>
     <section id="journal" class="newsletter shell"><div><p class="eyebrow">A NOTE FROM THE FIELD</p><h2>Something good in your inbox.</h2><p>New objects, quiet inspiration, and notes on the everyday.</p></div><form id="newsletter" data-neksora-form="newsletter"><label for="email">Your email address</label><div class="email-field"><input id="email" type="email" name="email" placeholder="you@example.com" required autocomplete="email"><button type="submit" aria-label="Subscribe to field notes">↗</button></div><p id="newsletter-status" role="status">A sample signup. No emails are sent.</p></form></section>
   </main>
-  <footer class="footer shell"><a class="wordmark" href="/">form <span>&</span> field.</a><p>A sample storefront. No payments or real orders.</p><a href="#main">Back to top ↑</a></footer>
+  <footer class="footer shell"><a class="wordmark" href="/">form <span>&</span> field.</a><p>A sample storefront. No payments or real orders.<br><a href="https://db-ip.com">IP Geolocation by DB-IP</a></p><a href="#main">Back to top ↑</a></footer>
   <dialog id="product-dialog" class="product-dialog" aria-labelledby="product-title"><button class="close-dialog" aria-label="Close product details">×</button><div id="product-details"></div></dialog>
   <dialog id="bag-dialog" class="bag-dialog" aria-labelledby="bag-title"><div class="bag-heading"><h2 id="bag-title">Your bag</h2><button class="close-dialog" aria-label="Close bag">×</button></div><div id="bag-content"></div><p id="order-status" role="status"></p></dialog>
   <div id="toast" class="toast" role="status"></div>

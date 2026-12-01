@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 )
 
 type Config struct {
+	DatabaseURL, ExportDir                                                 string
 	ClickHouseAddr, Database, User, Password                               string
 	ClickHouseCAFile                                                       string
 	NATSURL, Credentials, Stream, Subject, Consumer, DLQStream, DLQSubject string
@@ -29,6 +31,14 @@ func Load(path string) (Config, error) {
 	var c Config
 	if err := godotenv.Load(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return c, errors.New("cannot read environment file")
+	}
+	c.DatabaseURL = os.Getenv("DATABASE_URL")
+	if c.DatabaseURL == "" {
+		return c, errors.New("DATABASE_URL is required for lifecycle policy")
+	}
+	c.ExportDir = value("WORKER_EXPORT_DIR", "data/exports")
+	if !filepath.IsAbs(c.ExportDir) {
+		c.ExportDir = filepath.Join(filepath.Dir(path), c.ExportDir)
 	}
 	c.ClickHouseAddr = os.Getenv("CLICKHOUSE_ADDR")
 	if _, _, err := net.SplitHostPort(c.ClickHouseAddr); err != nil {

@@ -52,14 +52,32 @@ func TestPostgresIntegration(t *testing.T) {
 	if _, err = tx.Exec(ctx, string(sql), pgx.QueryExecModeSimpleProtocol); err != nil {
 		t.Fatal("test migration failed")
 	}
+	diagnostics, err := os.ReadFile("../../../../databases/postgres/migrations/005_collection_diagnostics.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, strings.ReplaceAll(string(diagnostics), "neksora_ingestion", schema), pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatal("diagnostics migration failed")
+	}
+	serverSQL, err := os.ReadFile("../../../../databases/postgres/migrations/006_server_collection_keys.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, strings.ReplaceAll(string(serverSQL), "neksora_ingestion", schema), pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatal("server credential migration failed", err)
+	}
+	identitySQL, err := os.ReadFile("../../../../databases/postgres/migrations/007_customer_identity.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	identityMigration := strings.ReplaceAll(strings.ReplaceAll(string(identitySQL), "neksora_ingestion", schema), "neksora_identity", schema+"_identity")
+	if _, err = tx.Exec(ctx, identityMigration, pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatal(err)
+	}
 	// Rewrites only our schema identifier, not user values.
 	store := Postgres{Pool: scopedDB{tx: tx, schema: schema}}
-	org := "00000000-0000-4000-8000-000000000001"
 	project := "00000000-0000-4000-8000-000000000002"
-	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".organizations(id,name) VALUES($1,'integration')", org); err != nil {
-		t.Fatal("organization fixture failed")
-	}
-	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".projects(id,organization_id,name,environment,allowed_origins,events_per_minute) VALUES($1,$2,'integration','test',ARRAY['https://shop.example'],2)", project, org); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".projects(id,owner_user_id,name,environment,allowed_origins,events_per_minute) VALUES($1,'user_test','integration','test',ARRAY['https://shop.example'],2)", project); err != nil {
 		t.Fatal("project fixture failed")
 	}
 	hash := sha256.Sum256([]byte("pk_integration"))
@@ -67,8 +85,43 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatal("key fixture failed")
 	}
 	p, err := store.Resolve(ctx, "pk_integration")
-	if err != nil || p.ID != project || p.OrganizationID != org {
-		t.Fatal("tenant resolution failed")
+	if err != nil || p.ID != project {
+		t.Fatal("project resolution failed")
+	}
+	serverKey := "sk_" + strings.Repeat("a", 64)
+	serverHash := sha256.Sum256([]byte(serverKey))
+	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".server_keys(project_id,name,key_hash,prefix,expires_at) VALUES($1,'test',$2,'sk_test',now()+interval '1 hour')", project, serverHash[:]); err != nil {
+		t.Fatal(err)
+	}
+	if resolved, err := store.ResolveServer(ctx, serverKey); err != nil || resolved.ID != project {
+		t.Fatal("server scope resolution failed", err)
+	}
+	for _, change := range []string{"expires_at=now()-interval '1 second'", "scopes=ARRAY[]::text[]", "revoked_at=now()"} {
+		if _, err = tx.Exec(ctx, "UPDATE "+schema+".server_keys SET expires_at=now()+interval '1 hour',scopes=ARRAY['events:write'],revoked_at=NULL"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, "UPDATE "+schema+".server_keys SET "+change); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = store.ResolveServer(ctx, serverKey); err != ErrKey {
+			t.Fatal("invalid server credential accepted", err)
+		}
+	}
+	ids := []string{"00000000-0000-4000-8000-000000000003"}
+	if err = store.RecordOutcome(ctx, p, ids, true, ""); err != nil {
+		t.Fatalf("diagnostics acceptance failed: %v", err)
+	}
+	if err = store.RecordOutcome(ctx, p, []string{}, false, "broker_unavailable"); err != nil {
+		t.Fatal("diagnostics rejection failed")
+	}
+	var accepted, rejected int
+	var recent []string
+	var code string
+	if err = tx.QueryRow(ctx, "SELECT accepted_events,rejected_batches,recent_event_ids::text[],last_error_code FROM "+schema+".collection_diagnostics WHERE project_id=$1", p.ID).Scan(&accepted, &rejected, &recent, &code); err != nil {
+		t.Fatal("diagnostics read failed")
+	}
+	if accepted != 1 || rejected != 1 || len(recent) != 1 || recent[0] != ids[0] || code != "broker_unavailable" {
+		t.Fatal("diagnostics counters or receipt changed")
 	}
 	if _, err = store.Resolve(ctx, "pk_invalid"); err != ErrKey {
 		t.Fatal("unknown key accepted")

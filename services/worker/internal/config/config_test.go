@@ -15,6 +15,7 @@ func setup(t *testing.T) string {
 	}
 	t.Setenv("CLICKHOUSE_ADDR", "example.test:9440")
 	t.Setenv("CLICKHOUSE_PASSWORD", "test-only")
+	t.Setenv("DATABASE_URL", "postgresql://localhost/example?sslmode=disable")
 	return filepath.Join(t.TempDir(), "missing.env")
 }
 func TestDefaultsAndEnvironmentPrecedence(t *testing.T) {

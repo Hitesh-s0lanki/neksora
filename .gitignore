@@ -83,6 +83,8 @@ wheels/
 *.sqlite3-shm
 /dumps/
 /backups/
+/data/geoip/
+/data/exports/
 /infra/compose/data/
 /infra/compose/volumes/
 

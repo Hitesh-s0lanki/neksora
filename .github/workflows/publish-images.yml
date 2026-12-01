@@ -1,0 +1,78 @@
+name: Publish service images
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-service-images
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require main or a version tag merged into main
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(tr -d '\n' < VERSION)"
+            git merge-base --is-ancestor HEAD origin/main
+          else
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+  checks:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: [validate, checks]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/container-images.yml
+    with:
+      publish: true
+  deploy:
+    name: Trigger Render (${{ matrix.service }})
+    if: github.ref == 'refs/heads/main'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [dashboard, backend, ingestion, worker]
+        include:
+          - service: dashboard
+            hook: RENDER_DASHBOARD_DEPLOY_HOOK
+          - service: backend
+            hook: RENDER_BACKEND_DEPLOY_HOOK
+          - service: ingestion
+            hook: RENDER_INGESTION_DEPLOY_HOOK
+          - service: worker
+            hook: RENDER_WORKER_DEPLOY_HOOK
+    steps:
+      - name: Deploy this commit when a hook is configured
+        env:
+          DEPLOY_HOOK: ${{ secrets[matrix.hook] }}
+          REPOSITORY: ${{ github.repository }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          if [[ -z "$DEPLOY_HOOK" ]]; then
+            echo "No hook configured for $SERVICE; image is available for manual deployment." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          curl --fail --silent --show-error --output /dev/null \
+            --connect-timeout 10 --max-time 60 --get \
+            --data-urlencode "imgURL=ghcr.io/${REPOSITORY,,}/${SERVICE}:sha-${GITHUB_SHA}" \
+            "$DEPLOY_HOOK"
+          echo "Render accepted a deploy request for $SERVICE at $GITHUB_SHA. Check Render for deployment completion." >> "$GITHUB_STEP_SUMMARY"

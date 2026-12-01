@@ -42,7 +42,7 @@ func TestDurablePublishAndRestart(t *testing.T) {
 	if err = n.Ready(ctx); err != nil {
 		t.Fatal(err)
 	}
-	envelope := collection.Envelope{Version: 1, OrganizationID: "org", ProjectID: "project", Environment: "test", ReceivedAt: time.Now().UTC(), Events: []collection.Event{{ID: "a"}, {ID: "b"}}}
+	envelope := collection.Envelope{Version: 1, ProjectID: "project", Environment: "test", ReceivedAt: time.Now().UTC(), Events: []collection.Event{{ID: "a"}, {ID: "b"}}}
 	if err = n.Publish(ctx, envelope); err != nil {
 		t.Fatal(err)
 	}

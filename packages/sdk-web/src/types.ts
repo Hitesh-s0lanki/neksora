@@ -20,6 +20,8 @@ export interface EnhancedMeasurement {
 }
 export interface SDKOptions {
   projectKey: string;
+  /** Permit email only on identify traits; also requires server project permission. */
+  collectUserEmail?: boolean;
   endpoint: string;
   mode?: PrivacyMode;
   /** Defaults to true. Pending pauses collection without touching identity; false clears prior identity. */
@@ -36,6 +38,8 @@ export interface SDKOptions {
   collectCampaigns?: boolean;
   collectPageTitle?: boolean;
   collectDeviceInfo?: boolean;
+  /** Browser IANA timezone and UTC offset (minutes east of UTC). Defaults to true. */
+  collectTimezone?: boolean;
   /** Treat #/path as a virtual route, stripping any hash-route query. */
   hashRouting?: boolean;
   /** Capture query-only navigation without including arbitrary query values. */
@@ -62,8 +66,14 @@ export interface SessionContext {
 export interface EventContext {
   page: { url: string; referrer?: string; title?: string };
   language?: string;
+  timezone?: string;
+  timezone_offset_minutes?: number;
   campaign?: Record<string, string>;
-  device?: { browser: string; os: string; type: 'mobile' | 'tablet' | 'desktop'; viewport_width: number; viewport_height: number };
+  device?: {
+    browser: string; browser_version?: string; os: string; os_version?: string;
+    type: 'mobile' | 'tablet' | 'desktop'; viewport_width: number; viewport_height: number;
+    screen_width?: number; screen_height?: number; pixel_ratio?: number; touch?: boolean;
+  };
   session?: SessionContext;
   visitor_type?: 'new' | 'returning';
 }

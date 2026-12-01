@@ -1,0 +1,5 @@
+# Install for the backend service user. Adjust /srv/neksora and uv's PATH first.
+# Polling permits per-project IANA timezones. The runner gates work until local
+# 06:00; durable claims prevent repeated reports and overlapping-process duplicates.
+PATH=/usr/local/bin:/usr/bin:/bin
+* * * * * cd /srv/neksora && uv run --directory services/backend --env-file .env python -m neksora_backend.marketing.scheduler --once >> /var/log/neksora-marketing.log 2>&1

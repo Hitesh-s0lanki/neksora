@@ -106,6 +106,8 @@ Reference: https://github.com/plausible/analytics and https://plausible.io/docs
 
 ### 5.4 Identity resolution and Customer 360
 
+**Tracking foundation implemented in source (1 December 2026):** browser visitor UUIDs, session continuity, stable tenant-scoped customer UUIDs derived from immutable application account IDs, conflict-safe visitor bindings, opt-in profile email, and authorized event inspection/customer filtering. This does not constitute the full verified CRM identity graph. See the [implementation and delivery plan](../implementation.md) for deployment requirements, privacy limits, verification and remaining work.
+
 - Unified customer profile with a stable internal customer ID.
 - Link consented anonymous activity to a known customer after identification where permitted.
 - Deterministic identity matching using verified account IDs, CRM IDs or other authorized identifiers.
@@ -245,8 +247,8 @@ Expose governed analytics and activation tools through the Model Context Protoco
 
 ### 5.13 Platform administration and developer experience
 
-- Multi-tenant organizations, workspaces and projects.
-- Role-based access control, team invitations and API key management.
+- Single-owner projects with per-project analytics scopes; a signed-in user manages only their own projects.
+- API key management.
 - Separate development and production environments.
 - Usage dashboards, quotas, billing and plan management.
 - OpenAPI documentation, developer SDKs and integration examples.

@@ -1,7 +1,6 @@
 -- Stable hash partitions keep duplicates together even if timestamps differ.
 CREATE TABLE IF NOT EXISTS {database}.events_raw
 (
-    organization_id UUID,
     project_id UUID,
     environment LowCardinality(String),
     event_id UUID,
@@ -22,11 +21,11 @@ CREATE TABLE IF NOT EXISTS {database}.events_raw
 )
 ENGINE = ReplacingMergeTree(version)
 PARTITION BY cityHash64(project_id, event_id) % 16
-ORDER BY (organization_id, project_id, event_id);
+ORDER BY (project_id, event_id);
 
 -- Analytics must use this view (or FINAL), not raw counts before merges.
 CREATE VIEW IF NOT EXISTS {database}.events AS
-SELECT organization_id, project_id, environment, event_id, schema_version,
+SELECT project_id, environment, event_id, schema_version,
        timestamp, received_at, type, name, mode, anonymous_id, user_id, group_id,
        properties, context, sdk_name, sdk_version
 FROM {database}.events_raw FINAL;
