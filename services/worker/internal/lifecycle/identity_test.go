@@ -142,6 +142,30 @@ func TestCustomerIdentityIntegration(t *testing.T) {
 	if err = db.Conn.QueryRow(ctx, "SELECT JSONHas(properties,'email') FROM "+c.Database+".events WHERE project_id=? AND event_id=?", scope.ProjectID, disabled).Scan(&hasEmail); err != nil || hasEmail != 0 {
 		t.Fatal("stale envelope permission bypassed current policy", err)
 	}
+	// New profiles must not retain an email from a queued event when either
+	// current project policy or the original envelope forbids collection.
+	for _, policy := range []struct {
+		user           string
+		projectAllows  bool
+		envelopeAllows bool
+	}{
+		{"new-project-disabled", false, true},
+		{"new-envelope-disabled", true, false},
+	} {
+		if _, err = pool.Exec(ctx, `UPDATE neksora_ingestion.projects SET allow_user_email=$2 WHERE id=$1`, scope.ProjectID, policy.projectAllows); err != nil {
+			t.Fatal(err)
+		}
+		template.EmailAllowed = policy.envelopeAllows
+		eventID := write(uuid.NewString(), policy.user, `"blocked@example.com"`, 6*time.Second)
+		var emailCleared bool
+		if err = pool.QueryRow(ctx, `SELECT email IS NULL AND email_timestamp IS NULL AND email_event_id IS NULL FROM neksora_identity.customer_profiles WHERE project_id=$1 AND user_id=$2`, scope.ProjectID, policy.user).Scan(&emailCleared); err != nil || !emailCleared {
+			t.Fatal("disabled email persisted on new profile", policy.user, err)
+		}
+		if err = db.Conn.QueryRow(ctx, "SELECT JSONHas(properties,'email') FROM "+c.Database+".events WHERE project_id=? AND event_id=?", scope.ProjectID, eventID).Scan(&hasEmail); err != nil || hasEmail != 0 {
+			t.Fatal("disabled email persisted in ClickHouse", policy.user, err)
+		}
+	}
+	template.EmailAllowed = true
 	if _, err = service.Enqueue(ctx, scope, "delete", "user", "account-A"); err != nil {
 		t.Fatal(err)
 	}

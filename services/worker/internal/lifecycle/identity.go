@@ -59,6 +59,7 @@ func identityTx(ctx context.Context, tx pgx.Tx, scope Scope, e contracts.Envelop
 		}
 		if !allowEmail || !e.EmailAllowed {
 			delete(event.Properties, "email")
+			email = nil
 			update = false
 		}
 		var emailTime any
