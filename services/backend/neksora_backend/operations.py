@@ -12,19 +12,19 @@ from fastapi.responses import StreamingResponse
 from psycopg import Connection
 from pydantic import Field, model_validator
 
-from .access import authorize, project
+from .access import owned_project
 from .auth import current_user
 from .config import Settings, get_settings
 from .db import connection
 from .schemas import Input
 
-router = APIRouter(prefix="/v1/organizations/{organization_id}", tags=["operations"])
-JOB_COLUMNS = "id,organization_id,project_id,environment,kind,state,subject_kind,attempts,created_at,completed_at,expires_at"
+router = APIRouter(prefix="/v1/projects/{project_id}", tags=["operations"])
+JOB_COLUMNS = "id,project_id,environment,kind,state,subject_kind,attempts,created_at,completed_at,expires_at"
 
 
-def project_lock(db, organization_id, project_id, environment):
+def project_lock(db, project_id, environment):
     # Identical to the Go worker's Scope.lock(): SHA256, first signed big-endian int64.
-    key = f"{organization_id}:{project_id}:{environment}"
+    key = f"{str(project_id).lower()}:{environment}"
     lock = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
     db.execute("SELECT pg_advisory_xact_lock(%s)", (lock,))
 
@@ -46,48 +46,43 @@ class JobCreate(Input):
         return self
 
 
-@router.post("/projects/{project_id}/jobs", status_code=202)
+@router.post("/jobs", status_code=202)
 def create_job(
-    organization_id: UUID,
     project_id: UUID,
     body: JobCreate,
     user: str = Depends(current_user),
     db: Connection = Depends(connection, scope="function"),
 ):
-    role = authorize(db, organization_id, user, write=True)
-    row = project(db, organization_id, project_id)
+    row = owned_project(db, project_id, user)
     # A permanent project suppression marker cannot be undone by enabling collection.
     if body.kind == "delete" and body.subject_kind == "project":
-        if role != "owner":
-            raise HTTPException(403, "Only owners can delete all project data")
         if body.confirm_project_id != project_id:
             raise HTTPException(422, "Confirm the project ID to permanently suppress project data")
-    project_lock(db, organization_id, project_id, row["environment"])
+    project_lock(db, project_id, row["environment"])
     value = body.subject_value
     if body.kind == "delete":
         # Invalidate saved aggregates and in-flight leases before suppression.
         # A running generation cannot reinsert a deleted report with its old token.
         db.execute(
             "DELETE FROM neksora_backend.marketing_reports "
-            "WHERE organization_id=%s AND project_id=%s AND environment=%s",
-            (organization_id, project_id, row["environment"]),
+            "WHERE project_id=%s AND environment=%s",
+            (project_id, row["environment"]),
         )
         digest = hashlib.sha256(f"{body.subject_kind}\0{value}".encode()).hexdigest()
         db.execute(
             """INSERT INTO neksora_lifecycle.tombstones
-            (organization_id,project_id,environment,subject_hash) VALUES (%s,%s,%s,%s)
+            (project_id,environment,subject_hash) VALUES (%s,%s,%s)
             ON CONFLICT DO NOTHING""",
-            (organization_id, project_id, row["environment"], digest),
+            (project_id, row["environment"], digest),
         )
         if body.subject_kind != "user":
             value = ""
     return db.execute(
         f"""INSERT INTO neksora_lifecycle.jobs
-        (id,organization_id,project_id,environment,kind,subject_kind,subject_value)
-        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING {JOB_COLUMNS}""",
+        (id,project_id,environment,kind,subject_kind,subject_value)
+        VALUES (%s,%s,%s,%s,%s,%s) RETURNING {JOB_COLUMNS}""",
         (
             uuid4(),
-            organization_id,
             project_id,
             row["environment"],
             body.kind,
@@ -97,41 +92,37 @@ def create_job(
     ).fetchone()
 
 
-@router.get("/projects/{project_id}/jobs")
+@router.get("/jobs")
 def jobs(
-    organization_id: UUID,
     project_id: UUID,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=100000),
     user: str = Depends(current_user),
     db: Connection = Depends(connection, scope="function"),
 ):
-    authorize(db, organization_id, user, write=True)
-    row = project(db, organization_id, project_id)
+    row = owned_project(db, project_id, user)
     return db.execute(
         f"""SELECT {JOB_COLUMNS} FROM neksora_lifecycle.jobs
-        WHERE organization_id=%s AND project_id=%s AND environment=%s
+        WHERE project_id=%s AND environment=%s
         ORDER BY created_at DESC,id LIMIT %s OFFSET %s""",
-        (organization_id, project_id, row["environment"], limit, offset),
+        (project_id, row["environment"], limit, offset),
     ).fetchall()
 
 
-@router.get("/projects/{project_id}/jobs/{job_id}/download")
+@router.get("/jobs/{job_id}/download")
 def download(
-    organization_id: UUID,
     project_id: UUID,
     job_id: UUID,
     user: str = Depends(current_user),
     settings: Settings = Depends(get_settings),
     db: Connection = Depends(connection),
 ):
-    authorize(db, organization_id, user, write=True)
-    row = project(db, organization_id, project_id)
-    project_lock(db, organization_id, project_id, row["environment"])
+    row = owned_project(db, project_id, user)
+    project_lock(db, project_id, row["environment"])
     job = db.execute(
         """SELECT *, expires_at > now() AS valid FROM neksora_lifecycle.jobs
-        WHERE organization_id=%s AND project_id=%s AND environment=%s AND id=%s FOR SHARE""",
-        (organization_id, project_id, row["environment"], job_id),
+        WHERE project_id=%s AND environment=%s AND id=%s FOR SHARE""",
+        (project_id, row["environment"], job_id),
     ).fetchone()
     if not job or job["kind"] != "export":
         raise HTTPException(404, "Export not found")
@@ -139,9 +130,9 @@ def download(
         raise HTTPException(409, "Export is pending, expired, or invalidated")
     pending_delete = db.execute(
         """SELECT 1 FROM neksora_lifecycle.jobs
-        WHERE organization_id=%s AND project_id=%s AND environment=%s
+        WHERE project_id=%s AND environment=%s
         AND kind='delete' AND state='pending' LIMIT 1""",
-        (organization_id, project_id, row["environment"]),
+        (project_id, row["environment"]),
     ).fetchone()
     if pending_delete:
         raise HTTPException(409, "Export is unavailable while deletion is pending")
@@ -170,19 +161,3 @@ def download(
         media_type="application/x-ndjson",
         headers={"Content-Disposition": f'attachment; filename="{expected}"'},
     )
-
-
-@router.get("/audit-records")
-def audit_records(
-    organization_id: UUID,
-    limit: int = Query(50, ge=1, le=100),
-    user: str = Depends(current_user),
-    db: Connection = Depends(connection, scope="function"),
-):
-    authorize(db, organization_id, user, write=True)
-    return db.execute(
-        """SELECT id,actor_user_id,action,resource_path,created_at
-        FROM neksora_backend.audit_records WHERE organization_id=%s
-        ORDER BY created_at DESC,id LIMIT %s""",
-        (organization_id, limit),
-    ).fetchall()

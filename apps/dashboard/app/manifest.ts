@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "neksora",
     short_name: "neksora",
-    description: "Manage projects and workspace access",
+    description: "Manage analytics projects and collection keys",
     start_url: "/app",
     display: "standalone",
     background_color: "#ffffff",

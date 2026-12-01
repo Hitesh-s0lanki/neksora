@@ -183,7 +183,6 @@ func TestEnvelopeValidation(t *testing.T) {
 		}, true},
 		{"unknown version", func(e *contracts.Envelope) { e.Version = 2 }, false},
 		{"invalid project scope", func(e *contracts.Envelope) { e.ProjectID = "bad" }, false},
-		{"invalid organization scope", func(e *contracts.Envelope) { e.OrganizationID = "bad" }, false},
 		{"missing environment", func(e *contracts.Envelope) { e.Environment = "" }, false},
 		{"future receipt", func(e *contracts.Envelope) { e.ReceivedAt = e.ReceivedAt.Add(time.Hour) }, false},
 		{"invalid event", func(e *contracts.Envelope) { e.Events[0].Consent.Analytics = false }, false},

@@ -191,7 +191,7 @@ pack, test or integration checks. See [Node SDK delivery](../../docs/node-sdk.md
 ### Customer identity and optional email
 
 Supply the same immutable application `userId` across devices and services. The
-worker derives the same tenant-scoped customer UUID while retaining each explicit
+worker derives the same project-scoped customer UUID while retaining each explicit
 browser visitor/session. No SDK call changes shared request-global user state.
 
 Email is redacted unless the client has `collectUserEmail: true` and the project's

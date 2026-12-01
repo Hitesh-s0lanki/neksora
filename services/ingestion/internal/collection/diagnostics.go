@@ -60,10 +60,10 @@ func (s Postgres) RecordOutcome(ctx context.Context, p Project, ids []string, ac
 		acceptedN, rejectedN = 1, 0
 	}
 	_, err := s.Pool.Exec(ctx, `INSERT INTO neksora_ingestion.collection_diagnostics AS d
-      (organization_id,project_id,environment,accepted_batches,accepted_events,rejected_batches,
+      (project_id,environment,accepted_batches,accepted_events,rejected_batches,
        last_accepted_at,last_rejected_at,last_error_code,recent_event_ids)
-      VALUES ($1,$2,$3,$4::bigint,$5::bigint,$6::bigint,CASE WHEN $4::bigint=1 THEN now() END,
-              CASE WHEN $6::bigint=1 THEN now() END,$7,$8::uuid[])
+      VALUES ($1,$2,$3::bigint,$4::bigint,$5::bigint,CASE WHEN $3::bigint=1 THEN now() END,
+              CASE WHEN $5::bigint=1 THEN now() END,$6,$7::uuid[])
       ON CONFLICT(project_id,environment) DO UPDATE SET
         accepted_batches=d.accepted_batches+EXCLUDED.accepted_batches,
         accepted_events=d.accepted_events+EXCLUDED.accepted_events,
@@ -72,6 +72,6 @@ func (s Postgres) RecordOutcome(ctx context.Context, p Project, ids []string, ac
         last_rejected_at=coalesce(EXCLUDED.last_rejected_at,d.last_rejected_at),
         last_error_code=CASE WHEN EXCLUDED.rejected_batches=1 THEN EXCLUDED.last_error_code ELSE d.last_error_code END,
         recent_event_ids=CASE WHEN EXCLUDED.accepted_batches=1 THEN EXCLUDED.recent_event_ids WHEN d.last_accepted_at>now()-interval '1 day' THEN d.recent_event_ids ELSE '{}'::uuid[] END`,
-		p.OrganizationID, p.ID, p.Environment, acceptedN, eventCount, rejectedN, code, ids)
+		p.ID, p.Environment, acceptedN, eventCount, rejectedN, code, ids)
 	return err
 }

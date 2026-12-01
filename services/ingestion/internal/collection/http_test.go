@@ -81,7 +81,7 @@ func TestBatchAcceptance(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			batch := validBatch(t)
-			store := fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}
+			store := fakeStore{project: Project{ID: "project", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}
 			broker := &fakeBroker{}
 			if tc.change != nil {
 				tc.change(&batch, &store, broker)
@@ -97,7 +97,7 @@ func TestBatchAcceptance(t *testing.T) {
 				t.Fatalf("got %d: %s", res.Code, res.Body.String())
 			}
 			if tc.status == 202 {
-				if len(broker.messages) != 1 || broker.messages[0].OrganizationID != "org" {
+				if len(broker.messages) != 1 || broker.messages[0].ProjectID != "project" {
 					t.Fatal("missing server-resolved scope")
 				}
 				envelope, _ := json.Marshal(broker.messages[0])
@@ -158,7 +158,7 @@ func (s policyStore) Filter(context.Context, Project, []Event) ([]Event, error) 
 }
 func TestSuppressionAndPolicyOutage(t *testing.T) {
 	for _, offline := range []bool{false, true} {
-		store := policyStore{fakeStore: fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}}
+		store := policyStore{fakeStore: fakeStore{project: Project{ID: "project", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}}
 		if offline {
 			store.policyError = errors.New("policy offline")
 		}
@@ -191,7 +191,7 @@ func TestProfileEmailProjectPolicy(t *testing.T) {
 		event.Type = "identify"
 		event.UserID = "account"
 		event.Properties["email"] = json.RawMessage(`"name@example.com"`)
-		store := fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, AllowIdentified: true, AllowEmail: allowed, EventsPerMinute: 6000}}
+		store := fakeStore{project: Project{ID: "project", Environment: "test", Origins: []string{"https://shop.example"}, AllowIdentified: true, AllowEmail: allowed, EventsPerMinute: 6000}}
 		broker := &fakeBroker{}
 		api := &API{Store: store, Broker: broker, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxBody: 524288, MaxEvents: 100, Timeout: time.Second, Slots: make(chan struct{}, 1)}
 		raw, _ := json.Marshal(batch)

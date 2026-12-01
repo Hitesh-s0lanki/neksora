@@ -158,7 +158,7 @@ func (n *NATS) Replay(ctx context.Context, sequence uint64, guard func(context.C
 
 // Redact preserves unrelated events in mixed batches. Replacement is durable
 // before the original is erased; event IDs make any concurrent delivery harmless.
-func (n *NATS) Redact(ctx context.Context, org, project, environment string, blocked map[string]bool) error {
+func (n *NATS) Redact(ctx context.Context, project, environment string, blocked map[string]bool) error {
 	for _, entry := range []struct{ name, subject string }{{n.Config.Stream, n.Config.Subject}, {n.Config.DLQStream, n.Config.DLQSubject}} {
 		stream, err := n.JS.Stream(ctx, entry.name)
 		if err != nil {
@@ -166,7 +166,7 @@ func (n *NATS) Redact(ctx context.Context, org, project, environment string, blo
 		}
 		err = n.scan(ctx, entry.name, entry.subject, func(msg *jetstream.RawStreamMsg) error {
 			var e contracts.Envelope
-			if json.Unmarshal(msg.Data, &e) != nil || e.OrganizationID != org || e.ProjectID != project || e.Environment != environment {
+			if json.Unmarshal(msg.Data, &e) != nil || e.ProjectID != project || e.Environment != environment {
 				return nil
 			}
 			kept := make([]contracts.Event, 0, len(e.Events))
@@ -208,12 +208,12 @@ func (n *NATS) Redact(ctx context.Context, org, project, environment string, blo
 	return nil
 }
 
-func (n *NATS) Aliases(ctx context.Context, org, project, environment, user string) ([]string, error) {
+func (n *NATS) Aliases(ctx context.Context, project, environment, user string) ([]string, error) {
 	aliases := map[string]bool{}
 	for _, entry := range []struct{ name, subject string }{{n.Config.Stream, n.Config.Subject}, {n.Config.DLQStream, n.Config.DLQSubject}} {
 		err := n.scan(ctx, entry.name, entry.subject, func(msg *jetstream.RawStreamMsg) error {
 			var e contracts.Envelope
-			if json.Unmarshal(msg.Data, &e) != nil || e.OrganizationID != org || e.ProjectID != project || e.Environment != environment {
+			if json.Unmarshal(msg.Data, &e) != nil || e.ProjectID != project || e.Environment != environment {
 				return nil
 			}
 			for _, event := range e.Events {

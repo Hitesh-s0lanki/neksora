@@ -181,7 +181,7 @@ export function UsersDirectory({ project, path, canWrite }: { project: Project; 
                   <p className="text-xs text-muted-foreground">Latest identify event · {date(detail.latest_identify.event.timestamp)}</p>
                   <Properties values={detail.latest_identify.properties} />
                 </> : <p className="text-sm text-muted-foreground">No identify parameters saved for this user.</p>}
-                {!detail.profile && <p className="text-xs text-muted-foreground">{canWrite ? "No saved profile record is available. Event history is shown below." : "Profile email is available to workspace owners and admins when collected."}</p>}
+                {!detail.profile && <p className="text-xs text-muted-foreground">{canWrite ? "No saved profile record is available. Event history is shown below." : "Profile email is available when collected."}</p>}
               </section>
               {detail.events[0] && <section className="space-y-3 border-t pt-4">
                 <h3 className="text-sm font-semibold">Latest tracking parameters</h3>

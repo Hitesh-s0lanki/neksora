@@ -51,7 +51,7 @@ func TestServerCollection(t *testing.T) {
 			event.UserID = "customer-1"
 			event.Context = map[string]json.RawMessage{}
 			payload := serverPayload{SentAt: time.Now().UTC(), SDK: contracts.SDK{Name: "@neksora/sdk-node", Version: "0.1.0"}, Events: []serverEvent{{Event: event}}}
-			store := serverStore{fakeStore: fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", AllowIdentified: true, EventsPerMinute: 6000}}}
+			store := serverStore{fakeStore: fakeStore{project: Project{ID: "project", Environment: "test", AllowIdentified: true, EventsPerMinute: 6000}}}
 			if tc.change != nil {
 				tc.change(&payload, &store)
 			}

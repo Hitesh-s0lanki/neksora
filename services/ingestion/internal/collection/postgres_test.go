@@ -76,12 +76,8 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 	// Rewrites only our schema identifier, not user values.
 	store := Postgres{Pool: scopedDB{tx: tx, schema: schema}}
-	org := "00000000-0000-4000-8000-000000000001"
 	project := "00000000-0000-4000-8000-000000000002"
-	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".organizations(id,name) VALUES($1,'integration')", org); err != nil {
-		t.Fatal("organization fixture failed")
-	}
-	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".projects(id,organization_id,name,environment,allowed_origins,events_per_minute) VALUES($1,$2,'integration','test',ARRAY['https://shop.example'],2)", project, org); err != nil {
+	if _, err = tx.Exec(ctx, "INSERT INTO "+schema+".projects(id,owner_user_id,name,environment,allowed_origins,events_per_minute) VALUES($1,'user_test','integration','test',ARRAY['https://shop.example'],2)", project); err != nil {
 		t.Fatal("project fixture failed")
 	}
 	hash := sha256.Sum256([]byte("pk_integration"))
@@ -89,8 +85,8 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatal("key fixture failed")
 	}
 	p, err := store.Resolve(ctx, "pk_integration")
-	if err != nil || p.ID != project || p.OrganizationID != org {
-		t.Fatal("tenant resolution failed")
+	if err != nil || p.ID != project {
+		t.Fatal("project resolution failed")
 	}
 	serverKey := "sk_" + strings.Repeat("a", 64)
 	serverHash := sha256.Sum256([]byte(serverKey))

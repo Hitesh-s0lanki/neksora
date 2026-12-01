@@ -34,14 +34,13 @@ def test_anonymous_projection_does_not_invent_a_person():
 
 
 def test_profile_access_policy_retention_and_suppression(client, pool, project_path):
-    parts = project_path.split("/")
-    org, project = parts[3], parts[5]
+    project = project_path.rsplit("/", 1)[1]
     customer = uuid4()
     with pool.connection() as db:
         db.execute("UPDATE neksora_ingestion.projects SET allow_identified=true,allow_user_email=true WHERE id=%s", (project,))
         db.execute("""INSERT INTO neksora_identity.customer_profiles
-        (organization_id,project_id,environment,user_id,customer_id,email,email_timestamp,email_event_id,last_seen_at)
-        VALUES(%s,%s,'test','account-A',%s,'synthetic@example.com',now(),%s,now())""", (org, project, customer, uuid4()))
+        (project_id,environment,user_id,customer_id,email,email_timestamp,email_event_id,last_seen_at)
+        VALUES(%s,'test','account-A',%s,'synthetic@example.com',now(),%s,now())""", (project, customer, uuid4()))
     path = f"{project_path}/analytics/people/{customer}"
     result = client.get(path)
     assert result.status_code == 200, result.text
@@ -50,16 +49,12 @@ def test_profile_access_policy_retention_and_suppression(client, pool, project_p
     with pool.connection() as db:
         db.execute("UPDATE neksora_ingestion.projects SET allow_user_email=false WHERE id=%s", (project,))
     assert client.get(path).json()["email"] is None
-    with pool.connection() as db:
-        db.execute("INSERT INTO neksora_backend.memberships(organization_id,user_id,role) VALUES(%s,'user_reader','member')", (org,))
-    app.dependency_overrides[current_user] = lambda: "user_reader"
-    assert client.get(path).status_code == 403
     app.dependency_overrides[current_user] = lambda: "user_outsider"
     assert client.get(path).status_code == 404
     app.dependency_overrides[current_user] = lambda: "user_owner"
     with pool.connection() as db:
-        db.execute("""INSERT INTO neksora_lifecycle.tombstones(organization_id,project_id,environment,subject_hash)
-        VALUES(%s,%s,'test',%s)""", (org, project, hashlib.sha256(b"user\0account-A").hexdigest()))
+        db.execute("""INSERT INTO neksora_lifecycle.tombstones(project_id,environment,subject_hash)
+        VALUES(%s,'test',%s)""", (project, hashlib.sha256(b"user\0account-A").hexdigest()))
     assert client.get(path).status_code == 404
 
 
@@ -68,11 +63,10 @@ def test_event_inspection_is_scoped_and_email_free(client, project_path):
 
     class Store:
         def query(self, sql, params):
-            assert "organization_id = {organization_id:UUID}" in sql
             assert "project_id = {project_id:UUID}" in sql
             assert "environment = {environment:String}" in sql
             assert params["event_id"] == event_id
-            assert str(params["project_id"]) == project_path.split("/")[5]
+            assert str(params["project_id"]) == project_path.rsplit("/", 1)[1]
             return [{"event_id": str(event_id), "user_id": "account-A", "properties": '{"email":"hidden@example.com"}', "context": "{}"}]
     app.dependency_overrides[analytics_store] = Store
     try:

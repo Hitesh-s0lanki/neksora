@@ -27,7 +27,7 @@ after 06:00. Historical backfill is not automatic.
 ## Data and recommendation strategy
 
 Only the backend's governed, deduplicated `analytics_events` view is queried.
-Every query binds organization, project, environment and time bounds as typed
+Every query binds project, environment and time bounds as typed
 parameters. Reports save totals for the current and previous periods, top 20 UTM
 groups (source, medium, campaign, term, content), top landing pages and top tracked
 events. A truncation marker identifies omitted groups. Session campaign values
@@ -133,10 +133,10 @@ generation until the worker completes them. Reports expire after 90 days from
 their period end. Late events and source-data completeness limits are disclosed;
 reports are snapshots at their collection time.
 
-Read API: `GET /v1/organizations/{org}/projects/{project}/recommendations`
+Read API: `GET /v1/projects/{project}/recommendations`
 with optional `kind=daily|weekly|monthly` and bounded `limit` (1–31).
-Configuration: `GET` / `PUT` on the same path plus `/settings`; PUT requires an
-owner/admin and is audited. The UI polls saved reports once a minute and never
+Configuration: `GET` / `PUT` on the same path plus `/settings`; PUT is restricted
+to the project owner and is audited. The UI polls saved reports once a minute and never
 initiates model calls from a read request.
 
 ## Verification
@@ -148,7 +148,7 @@ npm run dashboard:test
 ```
 
 Backend tests cover calendar/DST/leap-year boundaries, partial-data abstention,
-strict selection checks, real ClickHouse conversion/UTM aggregates, tenant
+strict selection checks, real ClickHouse conversion/UTM aggregates, project
 authorization, PostgreSQL persistence/leases/retries and privacy invalidation.
 The browser harness verifies recommendations, period selection, evidence escaping,
 settings, failure recovery and narrow screens with synthetic data. These tests

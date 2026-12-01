@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, Globe2, SlidersHorizontal, Users, ArrowUpRight, Layers3 } from "lucide-react";
+import { ArrowRight, BookOpen, Globe2, SlidersHorizontal, Activity, ArrowUpRight, Layers3 } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import styles from "./home.module.css";
 
-function WorkspaceIllustration() {
+function ProjectsIllustration() {
   return (
     <div className={styles.visual} aria-hidden="true">
       <div className={styles.visualGrid} />
@@ -14,7 +14,7 @@ function WorkspaceIllustration() {
         <path d="M280 255V137Q280 116 259 116H171M280 255H408Q429 255 429 276V336M280 255V374Q280 395 259 395H171" />
         <circle cx="280" cy="172" r="4" /><circle cx="374" cy="255" r="4" /><circle cx="280" cy="337" r="4" />
       </svg>
-      <div className={styles.visualCaption}><span /> Your workspace, connected</div>
+      <div className={styles.visualCaption}><span /> Your projects, connected</div>
       <div className={`${styles.miniCard} ${styles.websiteCard}`}>
         <div className={styles.cardTop}><span className={styles.cardIcon}><Globe2 size={19} /></span><ArrowUpRight size={15} /></div>
         <strong>Websites</strong>
@@ -30,8 +30,8 @@ function WorkspaceIllustration() {
         <div className={styles.settingLines}><i /><i /></div>
       </div>
       <div className={`${styles.miniCard} ${styles.teamCard}`}>
-        <div className={styles.cardTop}><span className={styles.cardIcon}><Users size={19} /></span><ArrowUpRight size={15} /></div>
-        <strong>Team</strong>
+        <div className={styles.cardTop}><span className={styles.cardIcon}><Activity size={19} /></span><ArrowUpRight size={15} /></div>
+        <strong>Analytics</strong>
         <div className={styles.avatars}><span>JL</span><span>AK</span><span>SM</span><span>+</span></div>
       </div>
       <div className={styles.visualFoot}><Layers3 size={14} /> Customer intelligence <span>All in one place</span></div>
@@ -48,7 +48,7 @@ export default function HomePage() {
           <Brand className={styles.brand} />
           <div className={styles.navActions}>
             <Link href="/docs" className={styles.docsLink}>Documentation <ArrowUpRight size={14} aria-hidden="true" /></Link>
-            <Button asChild variant="outline" className={styles.headerButton}><Link href="/app">Open workspace <ArrowRight aria-hidden="true" /></Link></Button>
+            <Button asChild variant="outline" className={styles.headerButton}><Link href="/app">Open projects <ArrowRight aria-hidden="true" /></Link></Button>
           </div>
         </nav>
       </header>
@@ -56,18 +56,18 @@ export default function HomePage() {
         <div className={styles.hero}>
           <div className={styles.eyebrow}><span className={styles.eyebrowMark}><Layers3 size={14} aria-hidden="true" /></span> Customer intelligence</div>
           <h1>Customer<br />intelligence<br /><span>starts here.</span></h1>
-          <p>A home for your websites, collection settings, and team.</p>
+          <p>A home for your websites, collection settings, and analytics.</p>
           <div className={styles.actions}>
-            <Button asChild size="lg" className={styles.primaryButton}><Link href="/app">Open workspace <ArrowRight aria-hidden="true" /></Link></Button>
+            <Button asChild size="lg" className={styles.primaryButton}><Link href="/app">Open projects <ArrowRight aria-hidden="true" /></Link></Button>
             <Button asChild variant="outline" size="lg" className={styles.secondaryButton}><Link href="/docs"><BookOpen aria-hidden="true" /> Read the docs</Link></Button>
           </div>
-          <div className={styles.signIn}>Already have a workspace? <Link href="/sign-in">Sign in <ArrowUpRight size={13} aria-hidden="true" /></Link></div>
+          <div className={styles.signIn}>Already have projects here? <Link href="/sign-in">Sign in <ArrowUpRight size={13} aria-hidden="true" /></Link></div>
         </div>
-        <WorkspaceIllustration />
+        <ProjectsIllustration />
       </main>
       <footer className={styles.footer}>
         <span className={styles.footerBrand}>neksora<span> / </span> Customer intelligence starts here.</span>
-        <div className={styles.footerTopics}><span>Websites</span><i /><span>Collection</span><i /><span>Team</span></div>
+        <div className={styles.footerTopics}><span>Websites</span><i /><span>Collection</span><i /><span>Analytics</span></div>
       </footer>
     </div>
   );

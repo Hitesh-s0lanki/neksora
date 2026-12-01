@@ -69,10 +69,9 @@ try {
   admin('worker', 'migrate');
   admin('ingestion', 'broker-init');
   admin('worker', 'broker-init');
-  const provisioned = JSON.parse(admin('ingestion', 'provision', ['--name', 'CI storefront', '--environment', 'test', '--origins', 'http://127.0.0.1:13000', '--allow-identified=true'], true));
+  const provisioned = JSON.parse(admin('ingestion', 'provision', ['--name', 'CI storefront', '--owner', 'user_ci', '--environment', 'test', '--origins', 'http://127.0.0.1:13000', '--allow-identified=true'], true));
   env.NEKSORA_TEST_PROJECT_KEY = provisioned.project_key;
   env.NEKSORA_TEST_PROJECT_ID = provisioned.project_id;
-  env.NEKSORA_TEST_ORGANIZATION_ID = provisioned.organization_id;
   env.NEKSORA_INTEGRATION_ENV_FILE = envFile;
   run('go', ['-C', 'services/ingestion', 'test', '-race', './internal/collection', '-run', 'TestPostgresIntegration', '-count=1', '-v']);
   run('go', ['-C', 'services/worker', 'test', '-race', './internal/storage', './internal/queue', './internal/lifecycle', '-run', 'TestClickHouseIntegration|TestAnalyticsDimensionsIntegration|TestBrokerClickHouseIntegration|TestLifecycleIntegration|TestCustomerIdentityIntegration', '-count=1', '-v']);

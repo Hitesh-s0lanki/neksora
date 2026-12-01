@@ -4,14 +4,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from psycopg import Connection
 
-from ..access import authorize, project
+from ..access import owned_project
 from ..analytics import Scope, authorized_scope
 from ..auth import current_user
 from ..db import connection
 from .models import MarketingSettings, ReportKind
 
 router = APIRouter(
-    prefix="/v1/organizations/{organization_id}/projects/{project_id}/recommendations",
+    prefix="/v1/projects/{project_id}/recommendations",
     tags=["marketing recommendations"],
 )
 
@@ -31,14 +31,12 @@ def read_settings(
 
 @router.put("/settings", response_model=MarketingSettings)
 def write_settings(
-    organization_id: UUID,
     project_id: UUID,
     body: MarketingSettings,
     user: str = Depends(current_user),
     db: Connection = Depends(connection, scope="function"),
 ):
-    authorize(db, organization_id, user, write=True)
-    project(db, organization_id, project_id)
+    owned_project(db, project_id, user)
     db.execute(
         """INSERT INTO neksora_backend.marketing_settings
         (project_id,enabled,timezone,conversion_events) VALUES (%s,%s,%s,%s)
@@ -59,9 +57,9 @@ def reports(
     rows = db.execute(
         """SELECT id,kind,period_start,period_end,timezone,status,attempts,
         started_at,completed_at,error_code,payload FROM neksora_backend.marketing_reports
-        WHERE organization_id=%s AND project_id=%s AND environment=%s
+        WHERE project_id=%s AND environment=%s
         AND (%s::text IS NULL OR kind=%s) AND period_end>=now()-interval '90 days'
         ORDER BY period_end DESC,kind LIMIT %s""",
-        (scope.organization_id, scope.project_id, scope.environment, kind, kind, limit),
+        (scope.project_id, scope.environment, kind, kind, limit),
     ).fetchall()
     return {"reports": rows}

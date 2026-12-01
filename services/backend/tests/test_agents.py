@@ -27,7 +27,7 @@ class Store:
 
 
 def make_agent(**kwargs):
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     window = Window(
         environment="test", start=datetime(2026, 11, 1, tzinfo=UTC),
         end=datetime(2026, 11, 2, tzinfo=UTC), country="IN", timezone="Asia/Kolkata",
@@ -60,7 +60,6 @@ def test_model_tool_loop_returns_reproducible_evidence():
     assert result["messages"][-1].usage_metadata["total_tokens"] == 16
     assert len(checks) == 3  # Before run, before data read, before returning the answer.
     sql, params = store.calls[0]
-    assert params["organization_id"] == scope.organization_id
     assert params["project_id"] == scope.project_id
     assert params["country"] == "IN"
     assert "country_code = {country:String}" in sql
@@ -91,7 +90,7 @@ def test_access_revoked_before_tool_does_not_read():
 
 
 def test_environment_mismatch_is_rejected():
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     with pytest.raises(HTTPException):
         AnalyticsAgent(
             scope=scope, window=Window(environment="production"), store=Store(),

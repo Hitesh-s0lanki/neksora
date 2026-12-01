@@ -59,7 +59,7 @@ export default function DocsPage() {
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur">
         <nav aria-label="Main navigation" className="mx-auto flex min-h-20 max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <div className="flex flex-wrap items-center gap-5"><Brand /><span className="border-l pl-5 text-sm font-medium text-muted-foreground">Documentation</span></div>
-          <Button asChild variant="outline"><Link href="/app">Open workspace</Link></Button>
+          <Button asChild variant="outline"><Link href="/app">Open projects</Link></Button>
         </nav>
       </header>
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 sm:px-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-14 lg:py-12">
@@ -85,7 +85,7 @@ export default function DocsPage() {
 
           <Section id="quick-start" title="Quick start">
             <ol className="list-decimal space-y-3 pl-6">
-              <li>Open your workspace and create or select a project in the correct environment.</li>
+              <li>Create or select a project in the correct environment.</li>
               <li>Add your website’s exact allowed origin in project settings, including the scheme and port, such as <code>https://shop.example.com</code>.</li>
               <li>Open <strong>Install & verify</strong> to generate a public <code>pk_</code> collection key and a snippet configured for your project. Save the key; its raw value is shown only when created.</li>
               <li>Install the snippet, connect your consent manager, and visit an allowed page. Use <strong>Check collection</strong> and <strong>Live events</strong> to inspect delivery.</li>
@@ -270,7 +270,7 @@ await analytics.shutdown();`} />
               <div><h3 className="font-semibold">Duplicate page views or missing identity</h3><p className="text-muted-foreground">Install one client and avoid manual page calls alongside automatic page views. Identity needs identified mode, project permission, and a new identify call after authentication is restored.</p></div>
             </div>
           </Section>
-          <footer className="border-t pt-6 text-sm text-muted-foreground">Need a project-specific snippet? <Link href="/app" className="font-medium text-primary underline underline-offset-4">Open Install & verify in your workspace</Link>.</footer>
+          <footer className="border-t pt-6 text-sm text-muted-foreground">Need a project-specific snippet? <Link href="/app" className="font-medium text-primary underline underline-offset-4">Open Install & verify for your project</Link>.</footer>
         </main>
       </div>
     </div>

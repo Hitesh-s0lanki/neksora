@@ -41,22 +41,19 @@ func TestLifecycleIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 	envelope := testutil.Envelope()
-	scope := Scope{uuid.NewString(), uuid.NewString(), "test"}
-	envelope.OrganizationID = scope.OrganizationID
+	scope := Scope{uuid.NewString(), "test"}
 	envelope.ProjectID = scope.ProjectID
-	if _, err = pool.Exec(ctx, "INSERT INTO neksora_ingestion.organizations(id,name) VALUES($1,'lifecycle integration')", scope.OrganizationID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, "INSERT INTO neksora_ingestion.projects(id,organization_id,name,environment,allowed_origins) VALUES($1,$2,'lifecycle','test',ARRAY['https://shop.example'])", scope.ProjectID, scope.OrganizationID); err != nil {
+	if _, err = pool.Exec(ctx, "INSERT INTO neksora_ingestion.projects(id,owner_user_id,name,environment,allowed_origins) VALUES($1,'user_test','lifecycle','test',ARRAY['https://shop.example'])", scope.ProjectID); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.jobs WHERE organization_id=$1", scope.OrganizationID)
-		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.tombstones WHERE organization_id=$1", scope.OrganizationID)
-		pool.Exec(cleanup, "DELETE FROM neksora_ingestion.projects WHERE organization_id=$1", scope.OrganizationID)
-		pool.Exec(cleanup, "DELETE FROM neksora_ingestion.organizations WHERE id=$1", scope.OrganizationID)
+		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.jobs WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.tombstones WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_identity.customer_profiles WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_identity.visitor_bindings WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_ingestion.projects WHERE id=$1", scope.ProjectID)
 	}()
 	c.Database = "neksora_lifecycle_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	db, err := storage.Open(c)

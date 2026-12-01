@@ -35,7 +35,7 @@ def pool():
 @pytest.fixture
 def client(pool):
     with pool.connection() as db:
-        db.execute("TRUNCATE neksora_ingestion.organizations CASCADE")
+        db.execute("TRUNCATE neksora_ingestion.projects CASCADE")
 
     def test_connection():
         with pool.connection() as db:
@@ -54,15 +54,7 @@ def client(pool):
 
 
 @pytest.fixture
-def organization(client):
-    response = client.post("/v1/organizations", json={"name": "Acme"})
-    assert response.status_code == 201
-    return response.json()["id"]
-
-
-@pytest.fixture
-def project_path(client, organization):
-    path = f"/v1/organizations/{organization}/projects"
-    result = client.post(path, json={"name": "Website", "allowed_origins": ["https://example.com"]})
+def project_path(client):
+    result = client.post("/v1/projects", json={"name": "Website", "allowed_origins": ["https://example.com"]})
     assert result.status_code == 201
-    return f"{path}/{result.json()['id']}"
+    return f"/v1/projects/{result.json()['id']}"

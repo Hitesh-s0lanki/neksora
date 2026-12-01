@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 def load_project(db, project_id: UUID):
     row = db.execute(
-        """SELECT p.id,p.organization_id,p.environment,p.enabled AS project_enabled,
+        """SELECT p.id,p.environment,p.enabled AS project_enabled,
         s.enabled,s.timezone,s.conversion_events,
         EXISTS (SELECT 1 FROM neksora_lifecycle.jobs j WHERE j.project_id=p.id
             AND j.environment=p.environment AND j.kind='delete' AND j.state='pending')
@@ -39,7 +39,6 @@ def load_project(db, project_id: UUID):
         }
     )
     scope = Scope(
-        organization_id=row["organization_id"],
         project_id=row["id"],
         environment=row["environment"],
     )
@@ -49,7 +48,6 @@ def load_project(db, project_id: UUID):
 def claim_report(db, scope: Scope, period: Period):
     token = uuid4()
     args = (
-        scope.organization_id,
         scope.project_id,
         scope.environment,
         period.kind,
@@ -60,8 +58,8 @@ def claim_report(db, scope: Scope, period: Period):
     )
     row = db.execute(
         """INSERT INTO neksora_backend.marketing_reports
-        (organization_id,project_id,environment,kind,period_start,period_end,timezone,status,lease_token)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,'running',%s)
+        (project_id,environment,kind,period_start,period_end,timezone,status,lease_token)
+        VALUES (%s,%s,%s,%s,%s,%s,'running',%s)
         ON CONFLICT (project_id,environment,kind,period_start,period_end,timezone)
         DO UPDATE SET status='running', attempts=marketing_reports.attempts+1,
             lease_token=EXCLUDED.lease_token, started_at=now(), error_code=NULL

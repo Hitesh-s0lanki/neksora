@@ -131,14 +131,14 @@ export function ProjectSwitcher({
   projects,
   projectId,
   onChange,
-  onCreateWorkspace,
+  onCreateProject,
   onManageProjects,
   disabled,
 }: {
   projects: Project[];
   projectId: string;
   onChange: (id: string) => void;
-  onCreateWorkspace: () => void;
+  onCreateProject: () => void;
   onManageProjects: () => void;
   disabled?: boolean;
 }) {
@@ -200,11 +200,11 @@ export function ProjectSwitcher({
             className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground"
             onSelect={() => {
               openingDialog.current = true;
-              onCreateWorkspace();
+              onCreateProject();
             }}
           >
             <Plus className="size-4" aria-hidden="true" />
-            Create workspace
+            Create project
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -237,20 +237,14 @@ export function AnalyticsWorkspace({
         title="Start with your first project"
         description="Create a project to connect your website and view its analytics."
       >
-        {canWrite ? (
-          <Button onClick={onCreateProject}>Create project</Button>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Ask a workspace owner or admin to create a project.
-          </p>
-        )}
+        <Button onClick={onCreateProject}>Create project</Button>
       </Empty>
     );
   return (
     <ProjectAnalytics
       key={`${base}:${project.id}:${project.environment}`}
       project={project}
-      path={`${base}/projects/${project.id}`}
+      path={`${base}/${project.id}`}
       view={view}
       canWrite={canWrite}
       isOwner={isOwner}

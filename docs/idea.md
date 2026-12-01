@@ -247,8 +247,8 @@ Expose governed analytics and activation tools through the Model Context Protoco
 
 ### 5.13 Platform administration and developer experience
 
-- Multi-tenant organizations, workspaces and projects.
-- Role-based access control, team invitations and API key management.
+- Single-owner projects with per-project analytics scopes; a signed-in user manages only their own projects.
+- API key management.
 - Separate development and production environments.
 - Usage dashboards, quotas, billing and plan management.
 - OpenAPI documentation, developer SDKs and integration examples.

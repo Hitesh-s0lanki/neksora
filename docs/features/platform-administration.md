@@ -13,8 +13,8 @@
 
 This specification owns product catalog section **5.13**. The capabilities below define its product scope. Unchecked requirements may have partial browser-side support; the status above distinguishes that from production completion. Use the roadmap for task-level progress.
 
-- [ ] Multi-tenant organizations, workspaces and projects.
-- [ ] Role-based access control, team invitations and API key management.
+- [ ] Single-owner projects with per-project analytics scopes; a signed-in user manages only their own projects.
+- [ ] API key management.
 - [ ] Separate development and production environments.
 - [ ] Usage dashboards, quotas, billing and plan management.
 - [ ] OpenAPI documentation, developer SDKs and integration examples.
@@ -32,7 +32,6 @@ Dependencies refer to needed capabilities, not completion of every linked specif
 
 - `apps/dashboard/ (planned)`
 - `services/backend/internal/auth/ (planned)`
-- `services/backend/internal/organizations/ (planned)`
 - `services/backend/internal/projects/ (planned)`
 - `services/backend/internal/audit/ (planned)`
 
@@ -40,13 +39,13 @@ Planned paths are proposed locations, not existing code. Keep business capabilit
 
 ## Implementation sequence
 
-1. Implement login, organizations, invitations, roles, projects, and environments.
+1. Implement login, projects, and environments.
 2. Add key management, installation onboarding, configuration, and audit records.
 3. Publish API/schema/tracking-plan guidance; meter usage early and add billing/quotas/sharing before paid launch.
 
 ## Acceptance criteria
 
-- [ ] Users administer only permitted organizations/projects; revoked keys and memberships stop authorizing access.
+- [ ] Users administer only their own projects; revoked keys stop authorizing access.
 - [ ] A new user can install the SDK and verify a first event.
 - [ ] Usage/billing distinguishes accepted, rejected, duplicate, and processed events; sensitive changes are audited.
 

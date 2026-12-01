@@ -78,15 +78,11 @@ func (s *ClickHouse) Write(ctx context.Context, e contracts.Envelope) error {
 	}
 	hash := sha256.Sum256(raw)
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"insert_deduplication_token": hex.EncodeToString(hash[:]), "async_insert": 0}))
-	batch, err := s.Conn.PrepareBatch(ctx, "INSERT INTO "+s.Database+".events_raw (organization_id, project_id, environment, event_id, schema_version, timestamp, received_at, version, type, name, mode, anonymous_id, user_id, group_id, properties, context, sdk_name, sdk_version)")
+	batch, err := s.Conn.PrepareBatch(ctx, "INSERT INTO "+s.Database+".events_raw (project_id, environment, event_id, schema_version, timestamp, received_at, version, type, name, mode, anonymous_id, user_id, group_id, properties, context, sdk_name, sdk_version)")
 	if err != nil {
 		return errors.New("cannot prepare ClickHouse event batch")
 	}
 	defer batch.Close()
-	org, err := uuid.Parse(e.OrganizationID)
-	if err != nil {
-		return errors.New("invalid organization UUID")
-	}
 	project, err := uuid.Parse(e.ProjectID)
 	if err != nil {
 		return errors.New("invalid project UUID")
@@ -104,7 +100,7 @@ func (s *ClickHouse) Write(ctx context.Context, e contracts.Envelope) error {
 		if err != nil {
 			return errors.New("invalid event context")
 		}
-		if err = batch.Append(org, project, e.Environment, id, uint16(event.SchemaVersion), event.Timestamp.UTC(), e.ReceivedAt.UTC(), uint64(e.ReceivedAt.UnixMicro()), event.Type, event.Name, event.Mode, event.AnonymousID, event.UserID, event.GroupID, string(properties), string(eventContext), e.SDK.Name, e.SDK.Version); err != nil {
+		if err = batch.Append(project, e.Environment, id, uint16(event.SchemaVersion), event.Timestamp.UTC(), e.ReceivedAt.UTC(), uint64(e.ReceivedAt.UnixMicro()), event.Type, event.Name, event.Mode, event.AnonymousID, event.UserID, event.GroupID, string(properties), string(eventContext), e.SDK.Name, e.SDK.Version); err != nil {
 			return errors.New("cannot append ClickHouse event")
 		}
 	}

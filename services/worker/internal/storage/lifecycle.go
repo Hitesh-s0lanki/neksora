@@ -12,8 +12,8 @@ import (
 	"github.com/neksora/neksora/packages/contracts"
 )
 
-func (s *ClickHouse) VisitorAliases(ctx context.Context, org, project, environment, user string) ([]string, error) {
-	rows, err := s.Conn.Query(ctx, "SELECT DISTINCT anonymous_id FROM "+s.Database+".events_raw FINAL WHERE organization_id=? AND project_id=? AND environment=? AND user_id=? AND anonymous_id!=''", org, project, environment, user)
+func (s *ClickHouse) VisitorAliases(ctx context.Context, project, environment, user string) ([]string, error) {
+	rows, err := s.Conn.Query(ctx, "SELECT DISTINCT anonymous_id FROM "+s.Database+".events_raw FINAL WHERE project_id=? AND environment=? AND user_id=? AND anonymous_id!=''", project, environment, user)
 	if err != nil {
 		return nil, err
 	}
@@ -28,20 +28,20 @@ func (s *ClickHouse) VisitorAliases(ctx context.Context, org, project, environme
 	}
 	return ids, rows.Err()
 }
-func (s *ClickHouse) DeleteSuppressed(ctx context.Context, org, project, environment string, keys []string) error {
+func (s *ClickHouse) DeleteSuppressed(ctx context.Context, project, environment string, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"mutations_sync": 2}))
-	return s.Conn.Exec(ctx, "ALTER TABLE "+s.Database+".events_raw DELETE WHERE organization_id=? AND project_id=? AND environment=? AND (has(?,?) OR has(?,lower(hex(SHA256(concat('user',char(0),user_id))))) OR has(?,lower(hex(SHA256(concat('visitor',char(0),lower(anonymous_id)))))))", org, project, environment, keys, contracts.SubjectHash("project", "*"), keys, keys)
+	return s.Conn.Exec(ctx, "ALTER TABLE "+s.Database+".events_raw DELETE WHERE project_id=? AND environment=? AND (has(?,?) OR has(?,lower(hex(SHA256(concat('user',char(0),user_id))))) OR has(?,lower(hex(SHA256(concat('visitor',char(0),lower(anonymous_id)))))))", project, environment, keys, contracts.SubjectHash("project", "*"), keys, keys)
 }
-func (s *ClickHouse) Export(ctx context.Context, org, project, environment, kind, value, path string) (err error) {
-	query := "SELECT toString(event_id),schema_version,timestamp,received_at,type,name,mode,anonymous_id,user_id,group_id,properties,context,sdk_name,sdk_version FROM " + s.Database + ".events WHERE organization_id=? AND project_id=? AND environment=?"
-	args := []any{org, project, environment}
+func (s *ClickHouse) Export(ctx context.Context, project, environment, kind, value, path string) (err error) {
+	query := "SELECT toString(event_id),schema_version,timestamp,received_at,type,name,mode,anonymous_id,user_id,group_id,properties,context,sdk_name,sdk_version FROM " + s.Database + ".events WHERE project_id=? AND environment=?"
+	args := []any{project, environment}
 	switch kind {
 	case "user":
-		query += " AND (user_id=? OR anonymous_id IN (SELECT anonymous_id FROM " + s.Database + ".events WHERE organization_id=? AND project_id=? AND environment=? AND user_id=? AND anonymous_id!=''))"
-		args = append(args, value, org, project, environment, value)
+		query += " AND (user_id=? OR anonymous_id IN (SELECT anonymous_id FROM " + s.Database + ".events WHERE project_id=? AND environment=? AND user_id=? AND anonymous_id!=''))"
+		args = append(args, value, project, environment, value)
 	case "visitor":
 		query += " AND anonymous_id=?"
 		args = append(args, value)
@@ -88,13 +88,12 @@ func (s *ClickHouse) Export(ctx context.Context, org, project, environment, kind
 		// Ordinary exports do not spread profile email into event downloads.
 		contracts.RedactEmailProperties(event.Properties)
 		row := struct {
-			OrganizationID string          `json:"organization_id"`
 			ProjectID      string          `json:"project_id"`
 			Environment    string          `json:"environment"`
 			ReceivedAt     time.Time       `json:"received_at"`
 			SDK            contracts.SDK   `json:"sdk"`
 			Event          contracts.Event `json:"event"`
-		}{org, project, environment, received, sdk, event}
+		}{project, environment, received, sdk, event}
 		raw, e := json.Marshal(row)
 		if e != nil {
 			return e

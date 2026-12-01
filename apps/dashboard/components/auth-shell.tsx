@@ -45,7 +45,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          neksora / Workspace console
+          neksora / Project console
         </p>
       </aside>
       <main className="flex min-w-0 flex-col items-center justify-center px-4 py-10 sm:px-8">

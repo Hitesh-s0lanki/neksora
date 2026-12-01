@@ -42,7 +42,7 @@ If `NEKSORA_TEST_PROJECT_KEY` and `NEKSORA_TEST_PROJECT_ID` already exist in you
 local `.env`, reuse that project and skip the provisioning command above.
 
 Provisioning prints the new public `project_key` once; only its SHA-256 hash is
-stored. An organization is created unless `--organization UUID` is supplied.
+stored. Supply the owning signed-in user with `--owner user_...`.
 Use a separate production project with `--environment production` and exact
 HTTPS website origins. `--allow-identified` permits unverified client identity
 claims, which must never authorize customer identity merges or privileged access.
@@ -103,7 +103,7 @@ Default limits:
 | 503 | Overload, database, or broker failure; `Retry-After: 5` |
 
 No partial batch acceptance. One validated SDK batch becomes one versioned broker
-envelope containing server-resolved organization, project, environment, and receipt
+envelope containing server-resolved project, environment, and receipt
 time, without the public key. Invalid batches publish nothing. No 2xx is returned
 unless JetStream acknowledges publication. A timeout can have an uncertain outcome;
 retry with unchanged event IDs. A stable project+sorted-event-ID message ID reduces
@@ -180,7 +180,7 @@ role SELECT. Diagnostics do not replace JetStream as the durable event queue.
 
 `POST /v1/server/batch` accepts server SDK batches using an expiring, scoped
 `Authorization: Bearer sk_...` credential. This endpoint does not accept public
-browser keys, browser origins, tenant IDs or a project key in its body. Server
+browser keys, browser origins, user IDs or a project key in its body. Server
 credentials are hash-only in PostgreSQL, project/environment scoped and revocable.
 Server events may omit page URLs. Explicit visitor IP is enriched and removed
 before queue publication; server machine context is never assumed to be visitor

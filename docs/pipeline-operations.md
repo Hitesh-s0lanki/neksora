@@ -82,7 +82,7 @@ and event IDs protect retries after lost responses. A full/unavailable source
 stream leaves the letter intact.
 
 Malformed/unsupported payloads are not automatically repaired or replayed.
-Unparseable or unscoped letters cannot reliably be attributed to a tenant; they
+Unparseable or unscoped letters cannot reliably be attributed to a project; they
 expire under the 30-day policy, or an operator can explicitly erase their sequence.
 Do not guess ownership from arbitrary text or replay raw messages outside the
 policy guard. Redaction preserves unrelated events in valid mixed envelopes by
@@ -91,16 +91,16 @@ publishing a replacement before securely deleting the original.
 ## Export and deletion jobs
 
 These are privileged administrative CLI operations, not public browser endpoints.
-Always supply the organization, project and environment explicitly. The service
-verifies the project's organization/environment before accepting a request.
+Always supply the project and environment explicitly. The service
+verifies the project's owner/environment before accepting a request.
 
 ```sh
 go -C services/worker run ./cmd/admin --action data-export \
-  --organization ORGANIZATION_UUID --project PROJECT_UUID --environment test \
+  --project PROJECT_UUID --environment test \
   --subject-kind user --subject APPLICATION_USER_ID
 
 go -C services/worker run ./cmd/admin --action data-delete \
-  --organization ORGANIZATION_UUID --project PROJECT_UUID --environment test \
+  --project PROJECT_UUID --environment test \
   --subject-kind user --subject APPLICATION_USER_ID
 
 go -C services/worker run ./cmd/admin --action jobs
@@ -110,9 +110,8 @@ go -C services/worker run ./cmd/admin --action jobs-run --limit 100
 Use `--subject-kind visitor --subject VISITOR_UUID` for one browser, or
 `--subject-kind project` for all events in the selected scope. Project deletion
 permanently suppresses future collection in that project/environment; use a new
-project for future collection. A project-scoped job never implies all projects in
-an organization. User IDs remain application-provided analytics identifiers, not
-proof of authentication.
+project for future collection. User IDs remain application-provided analytics
+identifiers, not proof of authentication.
 
 The CLI returns a job ID. The running worker executes due jobs every 15 seconds;
 `jobs-run` can process them immediately. A pending job is not a completed deletion.

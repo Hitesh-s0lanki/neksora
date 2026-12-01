@@ -47,15 +47,15 @@ func TestEmailBoundaryAndReservedProperties(t *testing.T) {
 	}
 }
 func TestCustomerIDScopeAndStability(t *testing.T) {
-	org, project := "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002"
-	id := CustomerID(org, project, "test", "account")
+	project := "aaaaaaaa-0000-4000-8000-000000000002"
+	id := CustomerID(project, "test", "account")
 	if !uuidPattern.MatchString(id) || id[14] != '8' || id[19] != '8' {
 		t.Fatal("invalid UUIDv8", id)
 	}
-	if id != CustomerID(org, project, "test", "account") {
+	if id != CustomerID(project, "test", "account") {
 		t.Fatal("customer UUID is unstable")
 	}
-	for _, other := range []string{CustomerID(project, org, "test", "account"), CustomerID(org, project, "production", "account"), CustomerID(org, project, "test", "other")} {
+	for _, other := range []string{CustomerID(project, "production", "account"), CustomerID(project, "test", "other")} {
 		if id == other {
 			t.Fatal("scope collision")
 		}

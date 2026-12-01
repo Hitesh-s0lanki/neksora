@@ -107,7 +107,7 @@ def evidence(sessions=100, goals=None):
         end=datetime(2026, 11, 2, tzinfo=UTC),
         timezone="UTC",
     )
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     store = Store(sessions)
     data = snapshot(store, scope, period, MarketingSettings(conversion_events=goals or []))
     return data, store, scope
@@ -117,7 +117,6 @@ def test_evidence_is_tenant_scoped_bounded_and_uses_explicit_goals():
     data, store, scope = evidence(goals=["purchase'\\event"])
     assert len(store.calls) == 5
     for sql, params in store.calls:
-        assert "organization_id = {organization_id:UUID}" in sql
         assert "project_id = {project_id:UUID}" in sql
         assert params["project_id"] == scope.project_id
         assert params["environment"] == "test"
@@ -276,13 +275,10 @@ def test_settings_access_and_report_tenant_isolation(client, project_path, pool)
     body = {"enabled": True, "timezone": "UTC", "conversion_events": ["purchase"]}
     assert client.put(project_path + "/recommendations/settings", json=body).status_code == 200
     assert client.get(project_path + "/recommendations/settings").json() == body
-    org = project_path.split("/")[3]
-    client.post(f"/v1/organizations/{org}/memberships", json={"user_id": "user_reader"})
-    app.dependency_overrides[current_user] = lambda: "user_reader"
-    assert client.put(project_path + "/recommendations/settings", json=body).status_code == 403
-    assert client.get(project_path + "/recommendations").status_code == 200
-    other = project_path.replace(org, str(uuid4()))
-    assert client.get(other + "/recommendations").status_code == 404
+    app.dependency_overrides[current_user] = lambda: "user_outsider"
+    assert client.put(project_path + "/recommendations/settings", json=body).status_code == 404
+    assert client.get(project_path + "/recommendations").status_code == 404
+    app.dependency_overrides[current_user] = lambda: "user_owner"
     assert client.get(project_path + "/recommendations", params={"limit": 32}).status_code == 422
     assert client.get(project_path + "/recommendations", params={"kind": "sql"}).status_code == 422
 

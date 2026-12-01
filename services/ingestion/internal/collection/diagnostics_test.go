@@ -30,7 +30,7 @@ func TestScopedCollectionDiagnosticsDoNotChangeAcknowledgements(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		for _, offline := range []bool{false, true} {
 			batch := validBatch(t)
-			store := &outcomeStore{fakeStore: fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}}
+			store := &outcomeStore{fakeStore: fakeStore{project: Project{ID: "project", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}}
 			if offline {
 				store.diagnosticError = errors.New("telemetry unavailable")
 			}

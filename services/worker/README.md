@@ -55,11 +55,11 @@ Add a new migration for future schema changes rather than editing applied SQL.
 The runner records full-file checksums and per-statement checkpoints under a
 PostgreSQL advisory transaction lock; changed applied files are rejected.
 
-Use the **`events` view for analytics**, filtering by authorized organization and
-project. It reads `events_raw FINAL`, so duplicate project/event IDs count once
+Use the **`events` view for analytics**, filtering by authorized project and
+environment. It reads `events_raw FINAL`, so duplicate project/event IDs count once
 before background merges finish. `ReplacingMergeTree` alone does not guarantee
-immediate deduplicated counts on the raw table. The key includes organization,
-project, and event ID; hash partitions keep repeats together even if their event
+immediate deduplicated counts on the raw table. The key includes
+project and event ID; hash partitions keep repeats together even if their event
 timestamps differ. Identical IDs in different projects remain separate.
 
 The original receipt time selects the latest version for an event. Event IDs

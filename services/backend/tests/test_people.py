@@ -55,7 +55,7 @@ class Store:
 
 @pytest.fixture
 def directory(monkeypatch):
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     store, db = Store(), Database()
     app.dependency_overrides[get_settings] = lambda: Settings(
         database_url="postgresql://localhost/neksora_backend_test",
@@ -65,9 +65,7 @@ def directory(monkeypatch):
     app.dependency_overrides[authorized_scope] = lambda: scope
     app.dependency_overrides[analytics_store] = lambda: store
     app.dependency_overrides[connection] = lambda: db
-    app.dependency_overrides[current_user] = lambda: "workspace-member"
-    monkeypatch.setattr(people, "authorize", lambda *args: "member")
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/users"
+    path = f"/v1/projects/{scope.project_id}/analytics/users"
     yield TestClient(app), path, scope, store, db
     for dependency in (authorized_scope, analytics_store, connection, current_user, get_settings):
         app.dependency_overrides.pop(dependency, None)
@@ -85,14 +83,13 @@ def test_directory_groups_resolved_users_and_parameterizes_search(directory):
     assert "GROUP BY person_id" in sql
     assert search not in sql
     assert params["search"] == search
-    assert params["organization_id"] == scope.organization_id
     assert params["project_id"] == scope.project_id
     assert params["environment"] == "test"
     assert "person_id IS NOT NULL" in sql
     assert "INTERVAL 90 DAY" in sql
     assert "LIMIT {limit:UInt32} OFFSET {offset:UInt32}" in sql
     assert result.headers["cache-control"] == "no-store"
-    assert db.args == (scope.organization_id, scope.project_id, scope.environment)
+    assert db.args == (scope.project_id, scope.environment)
 
 
 @pytest.mark.parametrize("params", [
@@ -107,7 +104,11 @@ def test_directory_rejects_invalid_scope_and_bounds(directory, params):
 
 def test_detail_has_actual_parameters_and_redacts_sensitive_properties(directory, monkeypatch):
     client, path, _, _, _ = directory
-    monkeypatch.setattr(people, "customer_profile", lambda *args: pytest.fail("Member read profile"))
+
+    def missing_profile(*args):
+        raise HTTPException(404, "Customer profile not found")
+
+    monkeypatch.setattr(people, "customer_profile", missing_profile)
     result = client.get(path + "/detail", params={"person_id": "user:account-A"})
     assert result.status_code == 200, result.text
     body = result.json()
@@ -120,7 +121,6 @@ def test_detail_has_actual_parameters_and_redacts_sensitive_properties(directory
 
 def test_historical_user_without_saved_profile_still_has_history(directory, monkeypatch):
     client, path, _, _, _ = directory
-    monkeypatch.setattr(people, "authorize", lambda *args: "owner")
 
     def missing_profile(*args):
         raise HTTPException(404, "Customer profile not found")
@@ -132,9 +132,8 @@ def test_historical_user_without_saved_profile_still_has_history(directory, monk
     assert result.json()["events"]
 
 
-def test_profile_email_is_only_loaded_for_authorized_role(directory, monkeypatch):
+def test_profile_email_is_loaded_for_the_project_owner(directory, monkeypatch):
     client, path, _, _, _ = directory
-    monkeypatch.setattr(people, "authorize", lambda *args: "admin")
     monkeypatch.setattr(people, "customer_profile", lambda *args: {"email": "allowed@example.com"})
     result = client.get(path + "/detail", params={"person_id": "user:account-A"})
     assert result.json()["profile"]["email"] == "allowed@example.com"
@@ -175,6 +174,6 @@ def test_directory_keeps_total_when_later_page_becomes_empty(directory, monkeypa
 def test_unauthenticated_directory_never_queries_store(directory):
     client, path, _, store, _ = directory
     app.dependency_overrides.pop(authorized_scope)
-    app.dependency_overrides.pop(current_user)
+    app.dependency_overrides.pop(current_user, None)
     assert client.get(path, params={"environment": "test"}).status_code == 401
     assert not store.calls

@@ -27,14 +27,13 @@ import {AnalyticsWorkspace, AnalyticsNavigation} from './apps/dashboard/componen
 import {Dashboard} from './apps/dashboard/components/dashboard';
 import {ProjectCard} from './apps/dashboard/components/dashboard/project-card';
 const params = new URLSearchParams(location.search);
-const access = params.get('role');
 const project = {id:'project-test',name:'Test website',environment:'test',allowed_origins:['https://example.com'],enabled:true,allow_identified:false,events_per_minute:6000};
 function AnalyticsFixture() {
   const [view, setView] = React.useState('reports');
-  return <><nav aria-label='Workspace navigation'><AnalyticsNavigation view={view} onChange={setView} canWrite={access!=='member'}/></nav><AnalyticsWorkspace projects={[project]} projectId={project.id} view={view} base='organizations/org-test' canWrite={access!=='member'} isOwner={!access} onCreateProject={()=>{}}/></>;
+  return <><nav aria-label='Workspace navigation'><AnalyticsNavigation view={view} onChange={setView} canWrite/></nav><AnalyticsWorkspace projects={[project]} projectId={project.id} view={view} base='projects' canWrite isOwner onCreateProject={()=>{}}/></>;
 }
 createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashboard/> : params.has('project')
-  ? <ProjectCard project={project} base='organizations/org-test' canWrite={access!=='member'} busy={false} run={async action=>{await action();return true;}} onUpdate={()=>{}} />
+  ? <ProjectCard project={project} base='projects' canWrite busy={false} run={async action=>{await action();return true;}} onUpdate={()=>{}} />
   : <AnalyticsFixture/>);`,
         resolveDir: root,
         loader: "tsx",
@@ -45,7 +44,7 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
           build.onResolve({ filter: /^@clerk\/nextjs$/ }, () => ({ path: "clerk-fixture", namespace: "fixture" }));
           build.onResolve({ filter: /^next\/link$/ }, () => ({ path: "link-fixture", namespace: "fixture" }));
           build.onLoad({ filter: /^link-fixture$/, namespace: "fixture" }, () => ({ contents: "import React from 'react'; export default function Link({href, children, ...props}) { return React.createElement('a', {href, ...props}, children); }", loader: "js", resolveDir: root }));
-          build.onLoad({ filter: /^clerk-fixture$/, namespace: "fixture" }, () => ({ contents: "export const UserButton = () => null; export const OrganizationProfile = () => null; export const useOrganization = () => ({organization:null}); export const useOrganizationList = () => ({isLoaded:true, userInvitations:{data:[]}});", loader: "js" }));
+          build.onLoad({ filter: /^clerk-fixture$/, namespace: "fixture" }, () => ({ contents: "export const UserButton = () => null;", loader: "js" }));
         },
       }],
       bundle: true,
@@ -169,7 +168,7 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
       };
       if (url.pathname.endsWith('/users/detail')) return route.fulfill({json: {
         user: directoryUser,
-        profile: new URL(page.url()).searchParams.get('role') === 'member' ? null : {email: 'directory@example.com', last_seen_at: directoryUser.last_seen_at},
+        profile: {email: 'directory@example.com', last_seen_at: directoryUser.last_seen_at},
         latest_identify: {event: {event_id: 'identify-fixture', timestamp: '2026-11-28T12:00:00Z', type: 'identify', name: 'identify'}, properties: {plan: 'premium'}, system_properties: {'$user_id': 'account-A'}},
         events: [{event: {event_id: 'event-fixture', timestamp: '2026-11-29T12:00:00Z', type: 'track', name: 'checkout'}, system_properties: {'$browser': 'Chrome', '$device_type': 'desktop'}, properties: {currency: 'INR', value: 99}}],
       }});
@@ -200,12 +199,10 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
         return route.fulfill({ json: { data: eventRows.slice(offset, offset + limit) } });
       }
       let data;
-      if (url.pathname.endsWith("/organizations")) data = [{ id: "org-test", name: "Test workspace", role: "owner" }];
-      else if (url.pathname.endsWith("/projects")) data = [
+      if (url.pathname.endsWith("/projects")) data = [
         { id: "project-test", name: "Test website", environment: "test", allowed_origins: [], enabled: true, allow_identified: false, allow_user_email: false, events_per_minute: 6000 },
         { id: "project-second", name: "Second website", environment: "production", allowed_origins: [], enabled: true, allow_identified: false, allow_user_email: false, events_per_minute: 6000 },
       ];
-      else if (url.pathname.endsWith("/memberships") || url.pathname.endsWith("/invitations")) data = [];
       else if (url.pathname.endsWith("/keys")) data = [];
       else if (url.pathname.endsWith("/realtime"))
         data = {
@@ -375,14 +372,14 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
     assert.equal(await sidebar.getByRole("button", { name: "Brand kit", exact: true }).count(), 0);
     assert.equal(await sidebar.getByRole("button", { name: "Analytics", exact: true }).getAttribute("aria-current"), null);
     assert.equal(await sidebar.locator('[aria-current="page"]').count(), 1);
-    assert.equal(await sidebar.getByText("Create workspace", { exact: true }).count(), 0);
+    assert.equal(await sidebar.getByRole("button", { name: /Members/ }).count(), 0, "Members & access section is gone; projects are owned by the signed-in user");
     await switcher.click();
-    await page.getByRole("menuitem", { name: "Create workspace", exact: true }).click();
-    const workspaceDialog = page.getByRole("dialog", { name: "Create a workspace" });
-    await workspaceDialog.waitFor();
-    await page.getByLabel("Workspace name", { exact: true }).fill("Workspace draft");
+    await page.getByRole("menuitem", { name: "Create project", exact: true }).click();
+    const projectDialog = page.getByRole("dialog", { name: "Create a project" });
+    await projectDialog.waitFor();
+    await page.getByLabel("Project name", { exact: true }).fill("Project draft");
     await page.keyboard.press("Escape");
-    await workspaceDialog.waitFor({ state: "hidden" });
+    await projectDialog.waitFor({ state: "hidden" });
 
     assert.equal(await sidebar.getByRole("combobox").count(), 0, "Workspace switcher should not appear in sidebar");
     assert.equal((await sidebar.boundingBox()).width, 216, "Sidebar should use compact width");
@@ -661,7 +658,7 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
       requests.some(
         (url) =>
           url.pathname ===
-          "/api/backend/organizations/org-test/projects/project-test/keys",
+          "/api/backend/projects/project-test/keys",
       ),
     );
     assert(
@@ -790,7 +787,7 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
       path: join(scratch, "analytics-mobile.png"),
       fullPage: true, animations: "disabled",
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/?role=admin`);
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.getByRole("heading", { name: "Pageviews over time" }).waitFor();
     await page.getByRole("button", { name: "Data privacy", exact: true }).click();
     await page.getByLabel("Operation", { exact: true }).selectOption("delete");
@@ -799,40 +796,9 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
         .getByLabel("Subject", { exact: true })
         .locator('option[value="project"]')
         .count(),
-      0,
+      1,
+      "Every signed-in user owns their projects and can delete an entire project",
     );
-    await page.goto(`http://127.0.0.1:${server.address().port}/?role=member`);
-    await page.getByRole("heading", { name: "Pageviews over time" }).waitFor();
-    await page.locator("[data-marketing-recommendations] > summary").click();
-    await page.getByRole("heading", { name: "Test the campaign message and destination" }).waitFor();
-    assert.equal(await page.getByText("Recommendation settings", { exact: true }).count(), 0, "Members cannot edit recommendation settings");
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Data privacy", exact: true })
-        .count(),
-      0,
-    );
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      ),
-      false,
-    );
-    await page
-      .getByRole("button", { name: "Install & verify", exact: true })
-      .click();
-    assert.equal(
-      await page
-        .getByRole("button", { name: "Generate installation key", exact: true })
-        .count(),
-      0,
-    );
-    await page
-      .getByText(
-        "Ask an owner or admin for this project’s public collection key.",
-        { exact: false },
-      )
-      .waitFor();
     await page.goto(`http://127.0.0.1:${server.address().port}/?project=1`);
     await page
       .getByRole("button", { name: "Manage project", exact: false })
@@ -932,15 +898,12 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
           await page.getByRole("button", { name: "Cancel", exact: true }).click();
         }
       }
-      await nav.getByRole("button", { name: width < 1024 ? "Members" : "Members & access", exact: true }).click();
-      await page.getByRole("heading", { name: "Workspace members", exact: true }).waitFor();
-      await checkLayout(`${width}-members`);
       const projectMenu = page.locator("header").getByRole("button", { name: "Project", exact: true });
       await projectMenu.click();
       await checkLayout(`${width}-project-menu`);
-      await page.getByRole("menuitem", { name: "Create workspace", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Create project", exact: true }).click();
       await page.getByRole("dialog").waitFor();
-      await checkLayout(`${width}-create-workspace`);
+      await checkLayout(`${width}-create-project-menu`);
       await page.keyboard.press("Escape");
       await projectMenu.click();
       await page.getByRole("menuitem", { name: "Manage projects", exact: true }).click();

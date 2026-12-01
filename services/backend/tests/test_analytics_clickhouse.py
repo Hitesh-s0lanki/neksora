@@ -48,7 +48,7 @@ def live_analytics():
     migrations = Path(__file__).resolve().parents[3] / "databases/clickhouse/migrations"
     for migration in sorted(migrations.glob("*.sql")):
         command(migration.read_text().replace("{database}", database))
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     now = datetime.now(UTC)
     timestamp = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S.000")
     visitor = str(uuid4())
@@ -56,7 +56,6 @@ def live_analytics():
 
     def event(session, *, identified=False, user="", name="", type="page", **overrides):
         return {
-            "organization_id": str(scope.organization_id),
             "project_id": str(scope.project_id),
             "environment": "test",
             "event_id": str(uuid4()),
@@ -96,7 +95,6 @@ def live_analytics():
         event(identified_session, identified=True, user="alice", type="track", name="signup"),
         event(str(uuid4()), environment="production"),
         event(str(uuid4()), project_id=str(uuid4())),
-        event(str(uuid4()), organization_id=str(uuid4())),
         event(str(uuid4()), timestamp=(now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M:%S.000")),
     ]
     command(
@@ -111,7 +109,7 @@ def live_analytics():
     app.dependency_overrides[collection_receipts] = lambda: None
     app.dependency_overrides[authorized_scope] = lambda: scope
     app.dependency_overrides[analytics_store] = LiveStore
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/"
+    path = f"/v1/projects/{scope.project_id}/analytics/"
     params = {
         "environment": "test",
         "start": (now - timedelta(days=2)).isoformat(),
@@ -127,7 +125,6 @@ def live_analytics():
                     event(anonymous_session, timestamp=recent),
                     event(anonymous_session, timestamp=recent, environment="production"),
                     event(anonymous_session, timestamp=recent, project_id=str(uuid4())),
-                    event(anonymous_session, timestamp=recent, organization_id=str(uuid4())),
                     event(identified_session, identified=True, timestamp=(datetime.now(UTC) + timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S.000"))]
             command(f"INSERT INTO {database}.events_raw FORMAT JSONEachRow\n" + "\n".join(json.dumps(row) for row in rows))
         client.seed_realtime = seed_realtime

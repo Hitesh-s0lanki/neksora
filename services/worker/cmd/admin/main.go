@@ -25,7 +25,6 @@ func run() error {
 	action := flag.String("action", "check-db", "check-db, migrate, migration-status, broker-init, status, cleanup, dlq-list, dlq-replay, dlq-delete, data-delete, data-export, jobs, jobs-run")
 	env := flag.String("env", "../../.env", "environment file")
 	migrations := flag.String("migrations", "../../databases/clickhouse/migrations", "migration directory")
-	org := flag.String("organization", "", "organization UUID")
 	project := flag.String("project", "", "project UUID")
 	environment := flag.String("environment", "test", "test or production")
 	subjectKind := flag.String("subject-kind", "project", "project, user or visitor")
@@ -154,7 +153,7 @@ func run() error {
 		if *action == "data-export" {
 			kind = "export"
 		}
-		id, err := policy.Enqueue(ctx, lifecycle.Scope{OrganizationID: *org, ProjectID: *project, Environment: *environment}, kind, *subjectKind, *subject)
+		id, err := policy.Enqueue(ctx, lifecycle.Scope{ProjectID: *project, Environment: *environment}, kind, *subjectKind, *subject)
 		if err != nil {
 			return fmt.Errorf("cannot enqueue %s job: %w", kind, err)
 		}

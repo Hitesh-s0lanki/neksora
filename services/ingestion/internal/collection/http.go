@@ -232,7 +232,7 @@ func (a *API) accept(w http.ResponseWriter, r *http.Request, ctx context.Context
 		a.fail(w, 503, "enrichment_invalid", true)
 		return
 	}
-	envelope := Envelope{EmailAllowed: p.AllowIdentified && p.AllowEmail, Version: 1, OrganizationID: p.OrganizationID, ProjectID: p.ID, Environment: p.Environment, ReceivedAt: now, SentAt: b.SentAt, SDK: b.SDK, Events: b.Events}
+	envelope := Envelope{EmailAllowed: p.AllowIdentified && p.AllowEmail, Version: 1, ProjectID: p.ID, Environment: p.Environment, ReceivedAt: now, SentAt: b.SentAt, SDK: b.SDK, Events: b.Events}
 	if server {
 		envelope.Source = "server"
 	}

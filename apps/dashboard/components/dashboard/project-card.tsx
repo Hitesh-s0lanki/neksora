@@ -52,7 +52,7 @@ export function ProjectCard({
   const [open, setOpen] = useState(false);
   const [localError, setLocalError] = useState("");
   const [revealed, setRevealed] = useState<string | null>(null);
-  const path = `${base}/projects/${project.id}`;
+  const path = `${base}/${project.id}`;
   return (
     <article
       aria-label={project.name}

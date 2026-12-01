@@ -1,11 +1,3 @@
-export type Role = "owner" | "admin" | "member";
-export type Organization = { id: string; name: string; role: Role; clerk_organization_id?: string | null };
-export type Member = {
-  user_id: string;
-  role: Role;
-  name?: string | null;
-  email?: string | null;
-};
 export type Project = {
   id: string;
   name: string;

@@ -296,14 +296,14 @@ By default, events also include `context.session`; automatic lifecycle events ca
 
 The wire field `consent.analytics: true` indicates that client collection was enabled, including by default; it does not prove a visitor explicitly opted in.
 
-The future production receiver must validate project keys, origin eligibility, payload schemas, quotas, consent/mode rules, and tenant scope. Never trust the browser's fields as authorization. Deduplicate by project and event ID, and return 2xx only after durable acceptance of the entire batch. Partial batch acceptance is not supported by this SDK.
+The future production receiver must validate project keys, origin eligibility, payload schemas, quotas, consent/mode rules, and project scope. Never trust the browser's fields as authorization. Deduplicate by project and event ID, and return 2xx only after durable acceptance of the entire batch. Partial batch acceptance is not supported by this SDK.
 
 For cross-origin ingestion, handle `OPTIONS` and return appropriate `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods: POST, OPTIONS`, and `Access-Control-Allow-Headers: Content-Type`. Expose `Retry-After` with `Access-Control-Expose-Headers` if used. Add the collector origin to the site's CSP `connect-src` and script host to `script-src`. Endpoints require HTTPS, with HTTP permitted only on localhost/loopback for development.
 
 ### Stable customer tracking and profile email
 
 Use the same immutable application account ID in `identify()` on every device.
-The worker resolves it to a tenant-scoped internal customer UUID; the browser's
+The worker resolves it to a project-scoped internal customer UUID; the browser's
 visitor and session UUIDs remain separate. A previous-account marker detects
 account changes after reload, but you must identify again after auth restoration.
 Reset on logout. Reset in another tab clears identity without revoking permission;

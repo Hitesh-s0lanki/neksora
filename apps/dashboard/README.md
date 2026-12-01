@@ -5,13 +5,14 @@ proxy to the FastAPI management API. Start with `npm run dashboard:dev` from the
 repository root, then open http://localhost:3001/app.
 
 The public `/` route is the branded entry for the future marketing site.
-The authenticated workspace lives at `/app`. The `/app` route tree and `/api`
-are protected by Clerk middleware; the workspace layout also verifies the session.
+The authenticated app lives at `/app`. The `/app` route tree and `/api`
+are protected by Clerk middleware; the app layout also verifies the session.
 Sign-in and sign-up return to `/app` unless a specific return URL was provided.
 Signing out returns to the public home page. The installed app opens `/app`.
 
 See [backend setup and API reference](../../services/backend/README.md) for Clerk
-configuration, database migration, roles, project settings, key management, and tests.
+configuration, database migration, project ownership, project settings, key
+management, and tests.
 
 ## Interface and brand assets
 
@@ -20,7 +21,7 @@ The dashboard uses Tailwind CSS 4 and the shadcn/ui New York components in
 Use these shared components for controls and overlays. Add components from this
 directory with `npx shadcn@latest add <component>`. The semantic design tokens live
 in `app/globals.css`; the primary indigo is `#4F46E5`. Clerk uses its shadcn theme
-with the same colors and logo. The workspace uses a neutral sidebar, white content
+with the same colors and logo. The app uses a neutral sidebar, white content
 surfaces, readable system typography, and aligned project rows inspired by the
 Clerk dashboard reference.
 
@@ -35,7 +36,7 @@ Sharp and the system `zip` command. Set `NEXT_PUBLIC_APP_URL` to the deployed
 dashboard origin so social preview URLs resolve correctly.
 
 Run `npm run dashboard:check` and `npm run dashboard:build` from the repository
-root to verify types and the production build. Authenticated project/member/key
+root to verify types and the production build. Authenticated project/key
 operations require the configured Clerk application and FastAPI backend.
 
 ## Analytics and data operations
@@ -50,23 +51,16 @@ Install & verify generates a consent-pending SDK snippet using the public tracke
 and collector settings. Data privacy supports durable export/deletion jobs and
 protected export downloads; the worker must be running with shared private storage.
 
-Members & access uses Clerk's OrganizationProfile for invitations, pending-invite
-revocation, member removal, and admin/member roles. Apply migration
-`008_clerk_organizations.sql`, enable Organizations in the matching Clerk instance
-(use optional membership while workspaces are being linked), and configure
-`BACKEND_CLERK_SECRET_KEY`. An existing workspace owner selects **Enable member
-management** once to link the workspace and preserve existing members. Pending
-legacy invitations are revoked during linking and must be sent again through Clerk.
-Incoming Clerk invitations can be accepted in the app. The backend discovers the
-accepted membership and checks live Clerk access on subsequent workspace requests.
-Use **Refresh workspace access** after role changes to update dashboard controls.
+The app is project-first: signed-in users see and manage only their own projects.
+There is no workspace switching or member management; a project is owned by
+exactly one Clerk user.
 `npm run dashboard:test` runs isolated browser regression coverage with fixture data;
-real Clerk authentication and email delivery are outside that harness.
+real Clerk authentication is outside that harness.
 
 ## Installation onboarding
 
 Open Projects → Manage project → Install & verify, or Analytics → Install & verify.
-Owners and admins can generate a public key directly for the selected project;
+The signed-in owner can generate a public key directly for the selected project;
 existing saved keys can also be pasted. Raw keys stay in the current UI session and
 are never saved to browser storage. Save the snippet before navigating away.
 

@@ -11,13 +11,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 from psycopg import Connection
 
-from .access import authorize, project
+from .access import owned_project
 from .auth import current_user
 from .config import Settings, get_settings
 from .db import connection
 
 router = APIRouter(
-    prefix="/v1/organizations/{organization_id}/projects/{project_id}/analytics",
+    prefix="/v1/projects/{project_id}/analytics",
     tags=["analytics"],
 )
 
@@ -58,22 +58,17 @@ class Window(BaseModel):
 
 
 class Scope(BaseModel):
-    organization_id: UUID
     project_id: UUID
     environment: Literal["test", "production"]
 
 
 def authorized_scope(
-    organization_id: UUID,
     project_id: UUID,
     user: str = Depends(current_user),
     db: Connection = Depends(connection, scope="function"),
 ) -> Scope:
-    authorize(db, organization_id, user)
-    row = project(db, organization_id, project_id)
-    return Scope(
-        organization_id=organization_id, project_id=project_id, environment=row["environment"]
-    )
+    row = owned_project(db, project_id, user)
+    return Scope(project_id=project_id, environment=row["environment"])
 
 
 class AnalyticsResponse(BaseModel):
@@ -143,7 +138,7 @@ def analytics_store(settings: Settings = Depends(get_settings)) -> ClickHouse:
 
 
 # All values, including tenant identifiers, are ClickHouse typed parameters.
-TENANT = """organization_id = {organization_id:UUID} AND project_id = {project_id:UUID}
+TENANT = """project_id = {project_id:UUID}
     AND environment = {environment:String}"""
 EVENT_WINDOW = (
     TENANT
@@ -158,7 +153,6 @@ def execute(store: ClickHouse, scope: Scope, window: Window, sql: str, **extra):
     if window.environment != scope.environment:
         raise HTTPException(422, "environment must match the project's environment")
     params = {
-        "organization_id": scope.organization_id,
         "project_id": scope.project_id,
         "environment": scope.environment,
         "start": window.start.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")[:23],
@@ -462,8 +456,8 @@ def collection_receipts(
         CASE WHEN last_accepted_at>now()-interval '1 day' THEN recent_event_ids
              ELSE '{}'::uuid[] END AS recent_event_ids
         FROM neksora_ingestion.collection_diagnostics
-        WHERE organization_id=%s AND project_id=%s AND environment=%s""",
-        (scope.organization_id, scope.project_id, scope.environment),
+        WHERE project_id=%s AND environment=%s""",
+        (scope.project_id, scope.environment),
     ).fetchone()
 
 
@@ -525,7 +519,7 @@ def event_detail(
         customer_id,person_id,session_id,properties,context
         FROM analytics_events WHERE {TENANT} AND event_id={{event_id:UUID}}
         AND timestamp>=now64(3)-INTERVAL 90 DAY LIMIT 1""",
-        {"organization_id": scope.organization_id, "project_id": scope.project_id,
+        {"project_id": scope.project_id,
          "environment": scope.environment, "event_id": event_id},
     )
     if not rows:
@@ -537,29 +531,24 @@ def event_detail(
 def customer_profile(
     customer_id: UUID,
     scope: Scope = Depends(authorized_scope),
-    user: str = Depends(current_user),
     db: Connection = Depends(connection, scope="function"),
 ):
-    # This is a read: check the role under the existing shared tenant lock.
-    # Upgrading it to a write lock would deadlock concurrent profile readers.
-    if authorize(db, scope.organization_id, user) not in ("owner", "admin"):
-        raise HTTPException(403, "Admin or owner role required")
-    args = (scope.organization_id, scope.project_id, scope.environment, customer_id)
+    args = (scope.project_id, scope.environment, customer_id)
     row = db.execute(
         """SELECT c.customer_id,c.user_id,c.last_seen_at,
         CASE WHEN p.allow_identified AND p.allow_user_email
                   AND c.email_timestamp>=now()-interval '90 days' THEN c.email END AS email
         FROM neksora_identity.customer_profiles c
-        JOIN neksora_ingestion.projects p ON p.id=c.project_id AND p.organization_id=c.organization_id
-        WHERE c.organization_id=%s AND c.project_id=%s AND c.environment=%s AND c.customer_id=%s
+        JOIN neksora_ingestion.projects p ON p.id=c.project_id
+        WHERE c.project_id=%s AND c.environment=%s AND c.customer_id=%s
         AND c.last_seen_at>=now()-interval '90 days'
         AND NOT EXISTS(SELECT 1 FROM neksora_lifecycle.tombstones t
-          WHERE t.organization_id=c.organization_id AND t.project_id=c.project_id AND t.environment=c.environment
+          WHERE t.project_id=c.project_id AND t.environment=c.environment
           AND (t.subject_hash=encode(sha256(convert_to('project','UTF8') || decode('00','hex') || convert_to('*','UTF8')),'hex')
             OR t.subject_hash=encode(sha256(convert_to('user','UTF8') || decode('00','hex') || convert_to(c.user_id,'UTF8')),'hex')
             OR t.subject_hash IN (SELECT encode(sha256(convert_to('visitor','UTF8') || decode('00','hex') || convert_to(b.anonymous_id::text,'UTF8')),'hex')
-               FROM neksora_identity.visitor_bindings b WHERE b.organization_id=c.organization_id
-               AND b.project_id=c.project_id AND b.environment=c.environment AND b.user_id=c.user_id)))""",
+               FROM neksora_identity.visitor_bindings b WHERE b.project_id=c.project_id
+               AND b.environment=c.environment AND b.user_id=c.user_id)))""",
         args,
     ).fetchone()
     if not row:

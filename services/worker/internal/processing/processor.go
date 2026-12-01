@@ -58,9 +58,6 @@ func Decode(raw []byte, maxEvents int, now time.Time) (contracts.Envelope, error
 	if e.Version != 1 {
 		return e, errors.New("unsupported_envelope_version")
 	}
-	if _, err := uuid.Parse(e.OrganizationID); err != nil {
-		return e, errors.New("invalid_organization_scope")
-	}
 	if _, err := uuid.Parse(e.ProjectID); err != nil {
 		return e, errors.New("invalid_project_scope")
 	}

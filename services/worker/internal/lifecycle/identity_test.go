@@ -19,10 +19,10 @@ import (
 type identityBroker struct{}
 
 func (identityBroker) PublishDeadLetter(context.Context, processing.DeadLetter) error { return nil }
-func (identityBroker) Redact(context.Context, string, string, string, map[string]bool) error {
+func (identityBroker) Redact(context.Context, string, string, map[string]bool) error {
 	return nil
 }
-func (identityBroker) Aliases(context.Context, string, string, string, string) ([]string, error) {
+func (identityBroker) Aliases(context.Context, string, string, string) ([]string, error) {
 	return nil, nil
 }
 
@@ -49,11 +49,8 @@ func TestCustomerIdentityIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Conn.Close()
-	scope := Scope{uuid.NewString(), uuid.NewString(), "test"}
-	if _, err = pool.Exec(ctx, `INSERT INTO neksora_ingestion.organizations(id,name) VALUES($1,'customer integration')`, scope.OrganizationID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, `INSERT INTO neksora_ingestion.projects(id,organization_id,name,environment,allowed_origins,allow_identified,allow_user_email) VALUES($1,$2,'identity','test',ARRAY['https://shop.example'],true,true)`, scope.ProjectID, scope.OrganizationID); err != nil {
+	scope := Scope{uuid.NewString(), "test"}
+	if _, err = pool.Exec(ctx, `INSERT INTO neksora_ingestion.projects(id,owner_user_id,name,environment,allowed_origins,allow_identified,allow_user_email) VALUES($1,'user_test','identity','test',ARRAY['https://shop.example'],true,true)`, scope.ProjectID); err != nil {
 		t.Fatal(err)
 	}
 	defer func() {
@@ -61,12 +58,12 @@ func TestCustomerIdentityIntegration(t *testing.T) {
 		defer cancel()
 		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.jobs WHERE project_id=$1", scope.ProjectID)
 		pool.Exec(cleanup, "DELETE FROM neksora_lifecycle.tombstones WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_identity.customer_profiles WHERE project_id=$1", scope.ProjectID)
+		pool.Exec(cleanup, "DELETE FROM neksora_identity.visitor_bindings WHERE project_id=$1", scope.ProjectID)
 		pool.Exec(cleanup, "DELETE FROM neksora_ingestion.projects WHERE id=$1", scope.ProjectID)
-		pool.Exec(cleanup, "DELETE FROM neksora_ingestion.organizations WHERE id=$1", scope.OrganizationID)
 	}()
 	service := &Service{Pool: pool, Storage: db, Broker: identityBroker{}, ExportDir: t.TempDir()}
 	template := testutil.Envelope()
-	template.OrganizationID = scope.OrganizationID
 	template.ProjectID = scope.ProjectID
 	template.EmailAllowed = true
 	visitorA, visitorB, session := uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -108,7 +105,7 @@ func TestCustomerIdentityIntegration(t *testing.T) {
 	if err = pool.QueryRow(ctx, `SELECT customer_id::text,email FROM neksora_identity.customer_profiles WHERE project_id=$1 AND user_id='account-A'`, scope.ProjectID).Scan(&customer, &email); err != nil {
 		t.Fatal(err)
 	}
-	if customer != contracts.CustomerID(scope.OrganizationID, scope.ProjectID, "test", "account-A") || email == nil || *email != "new@example.com" {
+	if customer != contracts.CustomerID(scope.ProjectID, "test", "account-A") || email == nil || *email != "new@example.com" {
 		t.Fatal("profile identity or ordering failed", customer, email)
 	}
 	var storedCustomer string

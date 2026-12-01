@@ -3,25 +3,9 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Role = Literal["owner", "admin", "member"]
-Name = str
-
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-
-class OrganizationCreate(Input):
-    name: str = Field(min_length=1, max_length=100)
-
-
-class MembershipWrite(Input):
-    user_id: str = Field(pattern=r"^user_[a-zA-Z0-9]+$", max_length=128)
-    role: Role = "member"
-
-
-class RoleUpdate(Input):
-    role: Role
 
 
 class ProjectWrite(Input):

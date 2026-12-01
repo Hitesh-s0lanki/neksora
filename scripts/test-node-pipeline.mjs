@@ -6,7 +6,6 @@ import { createAnalytics, DeliveryError } from '../packages/sdk-node/dist/esm/in
 const pg = new URL(process.env.DATABASE_URL);
 assert.equal(pg.hostname, '127.0.0.1'); assert.equal(pg.port, '15432'); assert.equal(pg.pathname, '/neksora_ci');
 const project = process.env.NEKSORA_TEST_PROJECT_ID;
-const organization = process.env.NEKSORA_TEST_ORGANIZATION_ID;
 const envFile = process.env.NEKSORA_INTEGRATION_ENV_FILE;
 function admin(service, action, extra = [], json = false) {
   const result = spawnSync('go', ['-C', `services/${service}`, 'run', './cmd/admin', '--env', envFile, '--action', action, ...extra], { env: process.env, encoding: 'utf8', timeout: 120000 });
@@ -77,7 +76,7 @@ try {
   client.track(business); await client.flush();
   await new Promise((resolve) => setTimeout(resolve, 500));
   assert.equal((await query(select)).length, 3, 'Business retry inflated event counts');
-  const deleted = admin('worker', 'data-delete', ['--organization', organization, '--project', project, '--environment', 'test', '--subject-kind', 'user', '--subject', subject], true);
+  const deleted = admin('worker', 'data-delete', ['--project', project, '--environment', 'test', '--subject-kind', 'user', '--subject', subject], true);
   await wait(async () => { admin('worker', 'jobs-run'); return admin('worker', 'jobs', [], true).some((job) => job.id === deleted.job_id && job.state === 'complete'); });
   await wait(async () => (await query(select)).length === 1);
   client.track({ userId: subject, event: 'server_after_delete' });

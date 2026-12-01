@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
-const allowed = new Set(["organizations", "me", "invitations"]);
+const allowed = new Set(["projects", "me"]);
 
 async function forward(
   request: NextRequest,

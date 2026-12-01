@@ -69,8 +69,8 @@ export function Empty({
 }
 export function DashboardSkeleton() {
   return (
-    <div role="status" aria-label="Loading workspace">
-      <span className="sr-only">Loading workspace…</span>
+    <div role="status" aria-label="Loading projects">
+      <span className="sr-only">Loading projects…</span>
       <Skeleton className="mb-6 h-6 w-64 max-w-full" />
       <Skeleton className="mb-5 h-10 w-48" />
       {[1, 2].map((n) => (

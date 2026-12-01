@@ -14,11 +14,11 @@ import (
 var ErrKey = errors.New("collection key is unknown, revoked, or disabled")
 
 type Project struct {
-	ID, OrganizationID, Environment string
-	Origins                         []string
-	AllowIdentified                 bool
-	AllowEmail                      bool
-	EventsPerMinute                 int
+	ID, Environment string
+	Origins         []string
+	AllowIdentified bool
+	AllowEmail      bool
+	EventsPerMinute int
 }
 
 func (p Project) Allows(origin string) bool {
@@ -45,9 +45,9 @@ type Postgres struct{ Pool DB }
 func (s Postgres) Resolve(ctx context.Context, key string) (Project, error) {
 	hash := sha256.Sum256([]byte(key))
 	var p Project
-	err := s.Pool.QueryRow(ctx, `SELECT p.id::text,p.organization_id::text,p.environment,p.allowed_origins,p.allow_identified,p.allow_user_email,p.events_per_minute
+	err := s.Pool.QueryRow(ctx, `SELECT p.id::text,p.environment,p.allowed_origins,p.allow_identified,p.allow_user_email,p.events_per_minute
  FROM neksora_ingestion.collection_keys k JOIN neksora_ingestion.projects p ON p.id=k.project_id
- WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND p.enabled`, hash[:]).Scan(&p.ID, &p.OrganizationID, &p.Environment, &p.Origins, &p.AllowIdentified, &p.AllowEmail, &p.EventsPerMinute)
+ WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND p.enabled`, hash[:]).Scan(&p.ID, &p.Environment, &p.Origins, &p.AllowIdentified, &p.AllowEmail, &p.EventsPerMinute)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrKey
 	}
@@ -95,7 +95,7 @@ func (s Postgres) Filter(ctx context.Context, p Project, events []Event) ([]Even
 		keys = append(keys, contracts.SubjectKeys(event)...)
 	}
 	var raw []byte
-	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(json_agg(subject_hash),'[]'::json) FROM neksora_lifecycle.tombstones WHERE organization_id=$1 AND project_id=$2 AND environment=$3 AND subject_hash=ANY($4::text[])`, p.OrganizationID, p.ID, p.Environment, keys).Scan(&raw); err != nil {
+	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(json_agg(subject_hash),'[]'::json) FROM neksora_lifecycle.tombstones WHERE project_id=$1 AND environment=$2 AND subject_hash=ANY($3::text[])`, p.ID, p.Environment, keys).Scan(&raw); err != nil {
 		return nil, err
 	}
 	var matched []string
@@ -109,10 +109,10 @@ func (s Postgres) Filter(ctx context.Context, p Project, events []Event) ([]Even
 	for _, event := range events {
 		if event.UserID != "" && event.AnonymousID != "" && blocked[contracts.SubjectHash("user", event.UserID)] && !blocked[contracts.SubjectHash("visitor", event.AnonymousID)] {
 			_, err := s.Pool.Exec(ctx, `WITH marker AS (
-    INSERT INTO neksora_lifecycle.tombstones(organization_id,project_id,environment,subject_hash) VALUES($1,$2,$3,$4)
-    ON CONFLICT DO NOTHING RETURNING organization_id,project_id,environment)
-    INSERT INTO neksora_lifecycle.jobs(id,organization_id,project_id,environment,kind,subject_kind)
-    SELECT gen_random_uuid(),organization_id,project_id,environment,'delete','visitor' FROM marker`, p.OrganizationID, p.ID, p.Environment, contracts.SubjectHash("visitor", event.AnonymousID))
+    INSERT INTO neksora_lifecycle.tombstones(project_id,environment,subject_hash) VALUES($1,$2,$3)
+    ON CONFLICT DO NOTHING RETURNING project_id,environment)
+    INSERT INTO neksora_lifecycle.jobs(id,project_id,environment,kind,subject_kind)
+    SELECT gen_random_uuid(),project_id,environment,'delete','visitor' FROM marker`, p.ID, p.Environment, contracts.SubjectHash("visitor", event.AnonymousID))
 			if err != nil {
 				return nil, err
 			}
@@ -133,9 +133,9 @@ func (s Postgres) Filter(ctx context.Context, p Project, events []Event) ([]Even
 func (s Postgres) ResolveServer(ctx context.Context, key string) (Project, error) {
 	hash := sha256.Sum256([]byte(key))
 	var p Project
-	err := s.Pool.QueryRow(ctx, `SELECT p.id::text,p.organization_id::text,p.environment,p.allowed_origins,p.allow_identified,p.allow_user_email,p.events_per_minute
+	err := s.Pool.QueryRow(ctx, `SELECT p.id::text,p.environment,p.allowed_origins,p.allow_identified,p.allow_user_email,p.events_per_minute
  FROM neksora_ingestion.server_keys k JOIN neksora_ingestion.projects p ON p.id=k.project_id
- WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND k.expires_at>now() AND 'events:write'=ANY(k.scopes) AND p.enabled`, hash[:]).Scan(&p.ID, &p.OrganizationID, &p.Environment, &p.Origins, &p.AllowIdentified, &p.AllowEmail, &p.EventsPerMinute)
+ WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND k.expires_at>now() AND 'events:write'=ANY(k.scopes) AND p.enabled`, hash[:]).Scan(&p.ID, &p.Environment, &p.Origins, &p.AllowIdentified, &p.AllowEmail, &p.EventsPerMinute)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrKey
 	}

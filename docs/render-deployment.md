@@ -79,8 +79,8 @@ configuration:
   its port), and the matching `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. Configure the
   deployed dashboard origin in Clerk.
 - Backend: `BACKEND_DATABASE_URL`, `BACKEND_CLERK_ISSUER`,
-  `BACKEND_AUTHORIZED_PARTIES=["https://YOUR-DASHBOARD"]`, and optionally
-  `BACKEND_CLERK_SECRET_KEY`. Analytics needs `BACKEND_CLICKHOUSE_URL` (HTTPS
+  and `BACKEND_AUTHORIZED_PARTIES=["https://YOUR-DASHBOARD"]`. Analytics needs
+  `BACKEND_CLICKHOUSE_URL` (HTTPS
   interface, usually 8443), database/user/password. AI features need
   `BACKEND_AGENT_API_KEY` or `OPENAI_API_KEY`. Marketing scheduling runs inside
   the backend when configured.

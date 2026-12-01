@@ -15,12 +15,11 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { api, type Member, type Organization, type Project } from "@/lib/api";
+import { api, type Project } from "@/lib/api";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -39,8 +38,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { Empty, DashboardSkeleton, MutationError } from "./dashboard/shared";
 import { ProjectCard, ProjectForm } from "./dashboard/project-card";
-import { Members } from "./dashboard/members";
-import { IncomingInvitations } from "./dashboard/invitations";
 import {
   AnalyticsWorkspace,
   AnalyticsNavigation,
@@ -49,17 +46,13 @@ import {
   type AnalyticsView,
 } from "./dashboard/analytics";
 
-type Section = "projects" | "members" | "analytics";
+type Section = "projects" | "analytics";
 const sections = [
   { id: "analytics", label: "Analytics", icon: Activity },
-  { id: "members", label: "Members & access", icon: Users },
 ] as const;
 
 export function Dashboard() {
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [selected, setSelected] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [initialLoading, setInitialLoading] = useState(true);
@@ -72,63 +65,26 @@ export function Dashboard() {
   const [analyticsView, setAnalyticsView] = useState<AnalyticsView>("reports");
   const [query, setQuery] = useState("");
   const [environment, setEnvironment] = useState("all");
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
-  const org = organizations.find((item) => item.id === selected);
-  const canWrite = org?.role === "owner" || org?.role === "admin";
   const project = projects.find((item) => item.id === projectId) ?? projects[0];
-  const activeView = analyticsView === "privacy" && !canWrite ? "reports" : analyticsView;
-  const base = `organizations/${selected}`;
+  const base = "projects";
   const loading = initialLoading || dataLoading;
 
   useEffect(() => {
     let active = true;
-    setInitialLoading(true);
+    setDataLoading(true);
     setError("");
-    api<Organization[]>("organizations")
-      .then((items) => {
-        if (active) {
-          setOrganizations(items);
-          setSelected((old) =>
-            items.some((item) => item.id === old) ? old : (items[0]?.id ?? ""),
-          );
-        }
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setInitialLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision]);
-
-  useEffect(() => {
     setProjects([]);
     setProjectId("");
     setAnalyticsView("reports");
-    setMembers([]);
     setDataLoaded(false);
     setNotice("");
     setQuery("");
     setEnvironment("all");
-    if (!selected) {
-      setDataLoading(false);
-      return;
-    }
-    let active = true;
-    setDataLoading(true);
-    setError("");
-    Promise.all([
-      api<Project[]>(`${base}/projects`),
-      api<Member[]>(`${base}/memberships`),
-    ])
-      .then(([p, m]) => {
+    api<Project[]>("projects")
+      .then((items) => {
         if (active) {
-          setProjects(p);
-          setMembers(m);
+          setProjects(items);
           setDataLoaded(true);
         }
       })
@@ -136,12 +92,15 @@ export function Dashboard() {
         if (active) setError(err.message);
       })
       .finally(() => {
-        if (active) setDataLoading(false);
+        if (active) {
+          setInitialLoading(false);
+          setDataLoading(false);
+        }
       });
     return () => {
       active = false;
     };
-  }, [selected, base, revision]);
+  }, [revision]);
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -183,13 +142,13 @@ export function Dashboard() {
             }}
           >
             <Icon className="size-4" aria-hidden="true" />
-            {mobile && id === "members" ? "Members" : label}
+            {label}
           </button>
           {id === "analytics" && section === "analytics" && (
             <AnalyticsNavigation
-              view={activeView}
+              view={analyticsView}
               onChange={setAnalyticsView}
-              canWrite={canWrite}
+              canWrite
               mobile={mobile}
             />
           )}
@@ -222,20 +181,11 @@ export function Dashboard() {
               <Brand href="/app" />
             </div>
             <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-3 sm:order-none sm:w-auto sm:flex-1">
-              {organizations.length > 1 && (
-                <WorkspaceSelect
-                  selected={selected}
-                  organizations={organizations}
-                  disabled={busy || loading}
-                  onChange={setSelected}
-                  id="appbar-workspace"
-                />
-              )}
               <ProjectSwitcher
                 projects={projects}
                 projectId={project?.id ?? ""}
                 onChange={setProjectId}
-                onCreateWorkspace={() => setWorkspaceOpen(true)}
+                onCreateProject={() => setProjectOpen(true)}
                 onManageProjects={() => setSection("projects")}
                 disabled={busy || loading}
               />
@@ -247,7 +197,7 @@ export function Dashboard() {
                   <>
                     <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="text-muted-foreground" aria-current="page">
-                      {analyticsViews.find((item) => item.id === activeView)?.label}
+                      {analyticsViews.find((item) => item.id === analyticsView)?.label}
                     </span>
                   </>
                 )}
@@ -259,7 +209,7 @@ export function Dashboard() {
                 className="hidden gap-1.5 bg-background capitalize sm:inline-flex"
               >
                 <ShieldCheck className="size-3" aria-hidden="true" />
-                {org?.role ?? "Getting started"}
+                {projects.length ? "Owner" : "Getting started"}
               </Badge>
               <div className="lg:hidden">
                 <AccountButton compact />
@@ -281,26 +231,19 @@ export function Dashboard() {
             <div className="mb-8 flex flex-wrap items-center justify-between gap-5">
               <div>
                 <h2 className="text-[28px] font-semibold tracking-tight">
-                  {section === "projects"
-                    ? "All projects"
-                    : "Members & access"}
+                  All projects
                 </h2>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-                  {section === "projects"
-                    ? "A home for your websites, collection settings, and keys."
-                    : "Bring your team together. Keep access in the right hands."}
+                  A home for your websites, collection settings, and keys.
                 </p>
               </div>
-              {section === "projects" && selected && canWrite && (
-                <Button
-                  disabled={busy || loading || !dataLoaded}
-                  onClick={() => setProjectOpen(true)}
-                >
-                  <Plus />
-                  Create project
-                </Button>
-              )}
-
+              <Button
+                disabled={busy || loading || !dataLoaded}
+                onClick={() => setProjectOpen(true)}
+              >
+                <Plus />
+                Create project
+              </Button>
             </div>
           )}
           <div role="alert" className={error ? "mb-6" : "sr-only"}>
@@ -311,7 +254,7 @@ export function Dashboard() {
                 <AlertDescription>
                   <p>{error}</p>
                   <p>
-                    Check your connection and workspace access, then try again.
+                    Check your connection, then try again.
                   </p>
                   <Button
                     variant="outline"
@@ -321,7 +264,7 @@ export function Dashboard() {
                     onClick={() => setRevision((v) => v + 1)}
                   >
                     <RefreshCw />
-                    Reload workspace
+                    Reload projects
                   </Button>
                 </AlertDescription>
               </Alert>
@@ -340,10 +283,9 @@ export function Dashboard() {
               </Alert>
             )}
           </div>
-          <IncomingInvitations onAccepted={() => setRevision((v) => v + 1)} />
           {loading ? (
             <DashboardSkeleton />
-          ) : selected && dataLoaded ? (
+          ) : dataLoaded ? (
             <>
               {section !== "analytics" && (
                 <div
@@ -364,27 +306,20 @@ export function Dashboard() {
                     </strong>{" "}
                     collection enabled
                   </span>
-                  <span className="inline-flex items-center gap-2">
-                    <Users className="size-4" aria-hidden="true" />
-                    <strong className="font-medium text-foreground tabular-nums">
-                      {members.length}
-                    </strong>{" "}
-                    members
-                  </span>
                 </div>
               )}
               {section === "analytics" ? (
                 <AnalyticsWorkspace
-                  key={selected}
+                  key={project?.id ?? "none"}
                   projects={projects}
                   projectId={project?.id ?? ""}
-                  view={activeView}
+                  view={analyticsView}
                   base={base}
-                  canWrite={canWrite}
+                  canWrite
                   onCreateProject={() => setProjectOpen(true)}
-                  isOwner={org?.role === "owner"}
+                  isOwner
                 />
-              ) : section === "projects" ? (
+              ) : (
                 <>
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-2">
@@ -445,10 +380,10 @@ export function Dashboard() {
                     <div className="project-list">
                       {filtered.map((project) => (
                         <ProjectCard
-                          key={`${selected}:${project.id}`}
+                          key={project.id}
                           project={project}
                           base={base}
-                          canWrite={canWrite}
+                          canWrite
                           busy={busy}
                           run={run}
                           onUpdate={(updated) => {
@@ -487,15 +422,11 @@ export function Dashboard() {
                         >
                           Clear filters
                         </Button>
-                      ) : canWrite ? (
+                      ) : (
                         <Button onClick={() => setProjectOpen(true)}>
                           <Plus />
                           Create your first project
                         </Button>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">
-                          Ask a workspace owner or admin to create a project.
-                        </p>
                       )}
                     </Empty>
                   )}
@@ -511,92 +442,24 @@ export function Dashboard() {
                     </p>
                   </div>
                 </>
-              ) : (
-                <Members
-                  key={selected}
-                  org={org!}
-                  onRefresh={() => setRevision((v) => v + 1)}
-                />
               )}
             </>
           ) : (
             !error && (
               <Empty
                 icon={Globe2}
-                title="A workspace for what comes next"
-                description="Keep your projects and team together. Create your first workspace to get started."
+                title="Your analytics start here"
+                description="Create a project for your website, then generate a collection key to begin."
               >
-                <Button onClick={() => setWorkspaceOpen(true)}>
+                <Button onClick={() => setProjectOpen(true)}>
                   <Plus />
-                  Create workspace
+                  Create project
                 </Button>
               </Empty>
             )
           )}
         </main>
       </div>
-      <Dialog
-        open={workspaceOpen}
-        onOpenChange={(open) => {
-          if (!busy) setWorkspaceOpen(open);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create a workspace</DialogTitle>
-            <DialogDescription>
-              A workspace keeps your projects and team together.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="space-y-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = String(
-                new FormData(e.currentTarget).get("name"),
-              ).trim();
-              void run(async () => {
-                const created = await api<Organization>(
-                  "organizations",
-                  "POST",
-                  { name },
-                );
-                setOrganizations((old) => [...old, created]);
-                setSelected(created.id);
-                setWorkspaceOpen(false);
-                setSection("analytics");
-              });
-            }}
-          >
-            <div className="field">
-              <Label htmlFor="workspace-name">Workspace name</Label>
-              <Input
-                id="workspace-name"
-                name="name"
-                required
-                maxLength={100}
-                pattern=".*\S.*"
-                placeholder="Acme"
-                disabled={busy}
-              />
-            </div>
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setWorkspaceOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button disabled={busy}>
-                {busy && <Loader2 className="animate-spin" />}Create workspace
-              </Button>
-            </div>
-          </form>
-          <MutationError error={error} />
-        </DialogContent>
-      </Dialog>
       <Dialog
         open={projectOpen}
         onOpenChange={(open) => {
@@ -614,12 +477,9 @@ export function Dashboard() {
             busy={busy}
             onSave={(body) =>
               run(async () => {
-                const created = await api<Project>(
-                  `${base}/projects`,
-                  "POST",
-                  body,
-                );
+                const created = await api<Project>(base, "POST", body);
                 setProjects((old) => [...old, created]);
+                setProjectId(created.id);
                 setProjectOpen(false);
                 setNotice(
                   "Project created. Open its collection keys to generate a key.",
@@ -668,42 +528,5 @@ function AccountButton({ compact = false }: { compact?: boolean }) {
         },
       }}
     />
-  );
-}
-
-function WorkspaceSelect({
-  selected,
-  organizations,
-  disabled,
-  onChange,
-  id,
-}: {
-  selected: string;
-  organizations: Organization[];
-  disabled: boolean;
-  onChange: (value: string) => void;
-  id: string;
-}) {
-  return (
-    <Select
-      value={selected}
-      onValueChange={onChange}
-      disabled={disabled || !organizations.length}
-    >
-      <SelectTrigger
-        id={id}
-        aria-label="Workspace"
-        className="h-9 min-h-9! w-full min-w-0 bg-card sm:w-40"
-      >
-        <SelectValue placeholder="No workspaces yet" />
-      </SelectTrigger>
-      <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
-        {organizations.map((item) => (
-          <SelectItem key={item.id} value={item.id}>
-            {item.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }

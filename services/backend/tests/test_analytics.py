@@ -67,7 +67,7 @@ def store():
 
 @pytest.fixture
 def query_client(store):
-    scope = Scope(organization_id=uuid4(), project_id=uuid4(), environment="test")
+    scope = Scope(project_id=uuid4(), environment="test")
     app.dependency_overrides[authorized_scope] = lambda: scope
     yield TestClient(app), scope, store
     app.dependency_overrides.pop(authorized_scope, None)
@@ -76,20 +76,17 @@ def query_client(store):
 @pytest.mark.parametrize("kind", KINDS)
 def test_queries_are_scoped_bounded_and_no_store(query_client, kind):
     client, scope, store = query_client
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/{kind}"
+    path = f"/v1/projects/{scope.project_id}/analytics/{kind}"
     result = client.get(path, params=PARAMS)
     assert result.status_code == 200, result.text
     assert result.headers["cache-control"] == "no-store"
     sql, params = store.calls[0]
-    assert params["organization_id"] == scope.organization_id
     assert params["project_id"] == scope.project_id
     assert params["environment"] == "test"
-    assert "organization_id = {organization_id:UUID}" in sql
     assert "project_id = {project_id:UUID}" in sql
     assert "environment = {environment:String}" in sql
     assert "{start:DateTime64" in sql and "{end:DateTime64" in sql
     assert "events_raw" not in sql
-    assert str(scope.organization_id) not in sql
     if kind == "totals":
         assert result.json()["data"][0]["unique_users"] == 0
     if kind == "pages":
@@ -110,14 +107,14 @@ def test_queries_are_scoped_bounded_and_no_store(query_client, kind):
 )
 def test_invalid_window_does_not_query(query_client, params):
     client, scope, store = query_client
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/totals"
+    path = f"/v1/projects/{scope.project_id}/analytics/totals"
     assert client.get(path, params=params).status_code == 422
     assert store.calls == []
 
 
 def test_invalid_pagination_and_interval(query_client):
     client, scope, store = query_client
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics"
+    path = f"/v1/projects/{scope.project_id}/analytics"
     for extra in ({"limit": 1001}, {"limit": 0}, {"offset": -1}, {"offset": 100001}):
         assert client.get(path + "/pages", params={**PARAMS, **extra}).status_code == 422
     assert client.get(path + "/trends", params={**PARAMS, "interval": "SQL"}).status_code == 422
@@ -126,7 +123,7 @@ def test_invalid_pagination_and_interval(query_client):
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_analytics_require_authentication(kind, store):
-    path = f"/v1/organizations/{uuid4()}/projects/{uuid4()}/analytics/{kind}"
+    path = f"/v1/projects/{uuid4()}/analytics/{kind}"
     app.dependency_overrides[get_settings] = lambda: settings()
     try:
         assert TestClient(app).get(path, params=PARAMS).status_code == 401
@@ -136,24 +133,15 @@ def test_analytics_require_authentication(kind, store):
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_analytics_live_access_control(client, organization, project_path, store, kind):
+def test_analytics_live_access_control(client, project_path, store, kind):
     path = project_path + "/analytics/" + kind
-    members = f"/v1/organizations/{organization}/memberships"
-    assert client.post(members, json={"user_id": "user_reader"}).status_code == 201
-    app.dependency_overrides[current_user] = lambda: "user_reader"
-    assert client.get(path, params=PARAMS).status_code == 200
-    store.calls.clear()
     other = str(uuid4())
-    assert client.get(path.replace(organization, other), params=PARAMS).status_code == 404
-    assert (
-        client.get(path.replace(project_path.rsplit("/", 1)[1], other), params=PARAMS).status_code
-        == 404
-    )
-    app.dependency_overrides[current_user] = lambda: "user_owner"
-    assert client.delete(members + "/user_reader").status_code == 204
-    app.dependency_overrides[current_user] = lambda: "user_reader"
+    assert client.get(path.replace(project_path.rsplit("/", 1)[1], other), params=PARAMS).status_code == 404
+    app.dependency_overrides[current_user] = lambda: "user_outsider"
     assert client.get(path, params=PARAMS).status_code == 404
     assert store.calls == []
+    app.dependency_overrides[current_user] = lambda: "user_owner"
+    assert client.get(path, params=PARAMS).status_code == 200
 
 
 def settings(**overrides):
@@ -220,7 +208,7 @@ def test_default_window_is_30_days():
 
 def test_realtime_uses_server_window_and_parameterized_filters(query_client):
     client, scope, store = query_client
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/realtime"
+    path = f"/v1/projects/{scope.project_id}/analytics/realtime"
     filters = {key: "test' OR 1=1 --" for key in ("source", "medium", "campaign", "term", "content", "region", "city")}
     result = client.get(path, params={**PARAMS, **filters})
     assert result.status_code == 200, result.text
@@ -249,7 +237,7 @@ def test_event_list_exposes_redacted_parameters(query_client, monkeypatch):
                  "properties": '{"plan":"pro","value":99,"email":"private@example.com","nested":[{"customer_email":"other@example.com","sku":"123"}]}'}]
 
     monkeypatch.setattr(store, "query", events)
-    path = f"/v1/organizations/{scope.organization_id}/projects/{scope.project_id}/analytics/events"
+    path = f"/v1/projects/{scope.project_id}/analytics/events"
     response = client.get(path, params=PARAMS)
     assert response.status_code == 200, response.text
     properties = response.json()["data"][0]["properties"]

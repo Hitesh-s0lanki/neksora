@@ -42,7 +42,6 @@ type Envelope struct {
 	Source         string    `json:"source,omitempty"`
 	EmailAllowed   bool      `json:"email_allowed,omitempty"`
 	Version        int       `json:"version"`
-	OrganizationID string    `json:"organization_id"`
 	ProjectID      string    `json:"project_id"`
 	Environment    string    `json:"environment"`
 	ReceivedAt     time.Time `json:"received_at"`

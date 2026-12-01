@@ -9,7 +9,6 @@ CREATE TABLE neksora_backend.marketing_settings (
 
 CREATE TABLE neksora_backend.marketing_reports (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    organization_id uuid NOT NULL REFERENCES neksora_ingestion.organizations(id) ON DELETE CASCADE,
     project_id uuid NOT NULL REFERENCES neksora_ingestion.projects(id) ON DELETE CASCADE,
     environment text NOT NULL CHECK (environment IN ('test', 'production')),
     kind text NOT NULL CHECK (kind IN ('daily', 'weekly', 'monthly')),

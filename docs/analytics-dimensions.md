@@ -84,7 +84,7 @@ continue to apply.
 Apply the additive ClickHouse migration with `npm run worker:migrate`.
 Raw context remains intact. The deduplicated `analytics_events` view exposes device,
 timezone, geo and session fields alongside a nullable `person_id`. `identity_links`
-resolves visitor-to-user links independently within organization, project and
+resolves visitor-to-user links independently within project and
 environment. Multiple browser visitors linked to the same application user count
 as one person, including their pre-login events. Missing IDs remain NULL.
 
@@ -93,12 +93,11 @@ SELECT count() AS events,
        uniqExact(person_id) AS unique_users,
        uniqExact(session_id) AS sessions
 FROM neksora.analytics_events
-WHERE organization_id = {organization_id:UUID}
-  AND project_id = {project_id:UUID}
+WHERE project_id = {project_id:UUID}
   AND environment = 'production';
 ```
 
-Always scope queries to the authorized organization, project and environment.
+Always scope queries to the authorized project and environment.
 `uniqExact` skips NULL identities/sessions. Avoid `countDistinct(user_id)` or
 counting raw rows: empty IDs and delivery retries would distort those metrics.
 Session IDs cannot reconstruct anonymous sessions across reloads. Historical identity links leave ambiguous multi-account visitor history unassigned.
@@ -134,7 +133,7 @@ retained events so deletion and expiry are reflected in user/session metrics.
 
 ## Customer UUIDs and profile email
 
-The [tracking implementation](../implementation.md) adds a stable, tenant-scoped
+The [tracking implementation](../implementation.md) adds a stable, project-scoped
 `customer_id` UUID to analytical events resolved to an account. It stays the same
 across devices with the same application account ID, and is distinct from the
 browser visitor and session UUIDs. Profile email is opt-in at both SDK and project

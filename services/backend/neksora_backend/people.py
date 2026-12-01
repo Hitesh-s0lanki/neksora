@@ -8,17 +8,16 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from psycopg import Connection
 
-from .access import authorize
+from .access import owned_project
 from .analytics import (
     EVENT_WINDOW, Scope, Window, analytics_store, authorized_scope,
     customer_profile, execute,
 )
-from .auth import current_user
 from .db import connection
 from .identity import inspect_event
 
 router = APIRouter(
-    prefix="/v1/organizations/{organization_id}/projects/{project_id}/analytics/users",
+    prefix="/v1/projects/{project_id}/analytics/users",
     tags=["analytics"],
 )
 
@@ -27,8 +26,8 @@ def visibility(db, scope):
     # Honor suppression immediately, including while physical event deletion is pending.
     hashes = [row["subject_hash"] for row in db.execute(
         "SELECT subject_hash FROM neksora_lifecycle.tombstones "
-        "WHERE organization_id=%s AND project_id=%s AND environment=%s",
-        (scope.organization_id, scope.project_id, scope.environment),
+        "WHERE project_id=%s AND environment=%s",
+        (scope.project_id, scope.environment),
     ).fetchall()]
     if hashlib.sha256(b"project\0*").hexdigest() in hashes:
         return " AND 0", {"suppressed": hashes}
@@ -92,7 +91,6 @@ def user_detail(
     scope: Scope = Depends(authorized_scope),
     store=Depends(analytics_store),
     db: Connection = Depends(connection, scope="function"),
-    user: str = Depends(current_user),
 ):
     if not person_id.startswith(("user:", "visitor:")):
         raise HTTPException(422, "Use a resolved user or visitor identity")
@@ -121,9 +119,9 @@ def user_detail(
         AND type='identify' ORDER BY timestamp DESC,event_id DESC LIMIT 1""", **params,
     ).data
     profile = None
-    if summary[0].get("customer_id") and authorize(db, scope.organization_id, user) in ("owner", "admin"):
+    if summary[0].get("customer_id"):
         try:
-            profile = customer_profile(UUID(str(summary[0]["customer_id"])), scope, user, db)
+            profile = customer_profile(UUID(str(summary[0]["customer_id"])), scope, db)
         except HTTPException as exc:
             if exc.status_code != 404:
                 raise

@@ -17,7 +17,7 @@ def test_real_pool_startup_readiness_and_shutdown(pool, monkeypatch):
             assert client.get("/readyz").status_code == 200
             assert client.get("/readyz").json()["marketing"]["status"] == "missing_clickhouse"
             assert client.get("/healthz").status_code == 200
-            assert client.get("/v1/organizations").status_code == 401
+            assert client.get("/v1/projects").status_code == 401
         assert main.app.state.pool.closed
     finally:
         main.app.dependency_overrides.clear()

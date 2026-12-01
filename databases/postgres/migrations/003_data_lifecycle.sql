@@ -1,16 +1,14 @@
 -- Permanent suppression markers: do not expire or restore analytics without them.
 CREATE SCHEMA neksora_lifecycle;
 CREATE TABLE neksora_lifecycle.tombstones (
-    organization_id uuid NOT NULL,
     project_id uuid NOT NULL,
     environment text NOT NULL CHECK (environment IN ('test','production')),
     subject_hash text NOT NULL CHECK (length(subject_hash)=64),
     created_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (organization_id, project_id, environment, subject_hash)
+    PRIMARY KEY (project_id, environment, subject_hash)
 );
 CREATE TABLE neksora_lifecycle.jobs (
     id uuid PRIMARY KEY,
-    organization_id uuid NOT NULL,
     project_id uuid NOT NULL,
     environment text NOT NULL CHECK (environment IN ('test','production')),
     kind text NOT NULL CHECK (kind IN ('delete','export')),

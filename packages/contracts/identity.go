@@ -10,11 +10,11 @@ import (
 	"unicode"
 )
 
-// CustomerID is a deterministic, tenant-scoped UUIDv8. Its namespace is fixed;
+// CustomerID is a deterministic, project-scoped UUIDv8. Its namespace is fixed;
 // the same account on multiple devices always resolves to the same customer.
 // Email is deliberately excluded. Keep this algorithm in sync with ClickHouse.
-func CustomerID(org, project, environment, user string) string {
-	sum := sha256.Sum256([]byte("neksora:customer:v1\x00" + strings.ToLower(org) + "\x00" + strings.ToLower(project) + "\x00" + environment + "\x00" + user))
+func CustomerID(project, environment, user string) string {
+	sum := sha256.Sum256([]byte("neksora:customer:v1\x00" + strings.ToLower(project) + "\x00" + environment + "\x00" + user))
 	h := hex.EncodeToString(sum[:])
 	return h[:8] + "-" + h[8:12] + "-8" + h[13:16] + "-8" + h[17:20] + "-" + h[20:32]
 }

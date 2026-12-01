@@ -1,11 +1,11 @@
 -- Resolved identity links include pre-login history for the same browser visitor.
 -- Anonymous mode has no person key and must never be counted as one shared user.
 CREATE OR REPLACE VIEW {database}.identity_links AS
-SELECT organization_id, project_id, environment, anonymous_id,
+SELECT project_id, environment, anonymous_id,
        argMax(user_id, tuple(timestamp, event_id)) AS linked_user_id
 FROM {database}.events
 WHERE mode = 'identified' AND anonymous_id != '' AND user_id != ''
-GROUP BY organization_id, project_id, environment, anonymous_id;
+GROUP BY project_id, environment, anonymous_id;
 
 CREATE OR REPLACE VIEW {database}.analytics_events AS
 SELECT e.*,
@@ -34,5 +34,5 @@ SELECT e.*,
     JSONExtractString(e.context, 'geo', 'timezone') AS geo_timezone
 FROM {database}.events AS e
 LEFT JOIN {database}.identity_links AS l
-ON e.organization_id = l.organization_id AND e.project_id = l.project_id
-   AND e.environment = l.environment AND e.anonymous_id = l.anonymous_id;
+ON e.project_id = l.project_id AND e.environment = l.environment
+   AND e.anonymous_id = l.anonymous_id;

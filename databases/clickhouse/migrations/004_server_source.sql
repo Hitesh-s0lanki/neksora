@@ -27,5 +27,5 @@ SELECT e.*,
     JSONExtractString(e.context, 'geo', 'timezone') AS geo_timezone
 FROM {database}.events AS e
 LEFT JOIN {database}.identity_links AS l
-ON e.organization_id = l.organization_id AND e.project_id = l.project_id
-   AND e.environment = l.environment AND e.anonymous_id = l.anonymous_id;
+ON e.project_id = l.project_id AND e.environment = l.environment
+   AND e.anonymous_id = l.anonymous_id;

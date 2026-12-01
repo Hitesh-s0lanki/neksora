@@ -10,10 +10,10 @@ def connection(request: Request):
             params = request.path_params
             conn.execute(
                 """INSERT INTO neksora_backend.audit_records
-                (organization_id,actor_user_id,action,resource_path) VALUES (%s,%s,%s,%s)""",
+                (project_id,actor_user_id,action,resource_path) VALUES (%s,%s,%s,%s)""",
                 (
-                    params.get("organization_id")
-                    or getattr(request.state, "audit_organization_id", None),
+                    params.get("project_id")
+                    or getattr(request.state, "audit_project_id", None),
                     actor,
                     request.method,
                     request.url.path,

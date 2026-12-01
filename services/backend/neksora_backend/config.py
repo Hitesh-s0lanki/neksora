@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="BACKEND_", extra="ignore")
 
     database_url: str
-    clerk_secret_key: str = Field(default="", repr=False)
     clerk_issuer: str
     authorized_parties: list[str] = Field(min_length=1)
     clickhouse_url: str | None = None

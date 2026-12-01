@@ -22,15 +22,11 @@ import (
 )
 
 type Scope struct {
-	OrganizationID string `json:"organization_id"`
-	ProjectID      string `json:"project_id"`
-	Environment    string `json:"environment"`
+	ProjectID   string `json:"project_id"`
+	Environment string `json:"environment"`
 }
 
 func (s Scope) Validate() error {
-	if _, err := uuid.Parse(s.OrganizationID); err != nil {
-		return errors.New("organization UUID required")
-	}
 	if _, err := uuid.Parse(s.ProjectID); err != nil {
 		return errors.New("project UUID required")
 	}
@@ -39,16 +35,16 @@ func (s Scope) Validate() error {
 	}
 	return nil
 }
-func (s Scope) args() []any { return []any{s.OrganizationID, s.ProjectID, s.Environment} }
+func (s Scope) args() []any { return []any{s.ProjectID, s.Environment} }
 func (s Scope) lock() int64 {
-	hash := sha256.Sum256([]byte(strings.ToLower(s.OrganizationID+":"+s.ProjectID) + ":" + s.Environment))
+	hash := sha256.Sum256([]byte(strings.ToLower(s.ProjectID) + ":" + s.Environment))
 	return int64(binary.BigEndian.Uint64(hash[:8]))
 }
 
 type Broker interface {
 	PublishDeadLetter(context.Context, processing.DeadLetter) error
-	Redact(context.Context, string, string, string, map[string]bool) error
-	Aliases(context.Context, string, string, string, string) ([]string, error)
+	Redact(context.Context, string, string, map[string]bool) error
+	Aliases(context.Context, string, string, string) ([]string, error)
 }
 type Service struct {
 	Pool      *pgxpool.Pool
@@ -98,10 +94,10 @@ func (s *Service) begin(ctx context.Context, scope Scope) (pgx.Tx, error) {
 	return tx, nil
 }
 func markers(ctx context.Context, tx pgx.Tx, scope Scope, keys []string) (map[string]bool, error) {
-	query := "SELECT subject_hash FROM neksora_lifecycle.tombstones WHERE organization_id=$1 AND project_id=$2 AND environment=$3"
+	query := "SELECT subject_hash FROM neksora_lifecycle.tombstones WHERE project_id=$1 AND environment=$2"
 	args := scope.args()
 	if keys != nil {
-		query += " AND subject_hash=ANY($4::text[])"
+		query += " AND subject_hash=ANY($3::text[])"
 		args = append(args, keys)
 	}
 	rows, err := tx.Query(ctx, query, args...)
@@ -121,14 +117,14 @@ func markers(ctx context.Context, tx pgx.Tx, scope Scope, keys []string) (map[st
 }
 func insertMarker(ctx context.Context, tx pgx.Tx, scope Scope, kind, value string) (bool, error) {
 	args := append(scope.args(), contracts.SubjectHash(kind, value))
-	tag, err := tx.Exec(ctx, "INSERT INTO neksora_lifecycle.tombstones(organization_id,project_id,environment,subject_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", args...)
+	tag, err := tx.Exec(ctx, "INSERT INTO neksora_lifecycle.tombstones(project_id,environment,subject_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", args...)
 	return tag.RowsAffected() > 0, err
 }
 func insertJob(ctx context.Context, tx pgx.Tx, scope Scope, kind, subjectKind, value string) (string, error) {
 	id := uuid.NewString()
 	args := append([]any{id}, scope.args()...)
 	args = append(args, kind, subjectKind, value)
-	_, err := tx.Exec(ctx, "INSERT INTO neksora_lifecycle.jobs(id,organization_id,project_id,environment,kind,subject_kind,subject_value) VALUES($1,$2,$3,$4,$5,$6,$7)", args...)
+	_, err := tx.Exec(ctx, "INSERT INTO neksora_lifecycle.jobs(id,project_id,environment,kind,subject_kind,subject_value) VALUES($1,$2,$3,$4,$5,$6)", args...)
 	return id, err
 }
 func (s *Service) filterTx(ctx context.Context, tx pgx.Tx, scope Scope, e contracts.Envelope) (contracts.Envelope, error) {
@@ -167,7 +163,7 @@ func (s *Service) filterTx(ctx context.Context, tx pgx.Tx, scope Scope, e contra
 	return e, nil
 }
 func (s *Service) Filter(ctx context.Context, e contracts.Envelope) (contracts.Envelope, error) {
-	scope := Scope{e.OrganizationID, e.ProjectID, e.Environment}
+	scope := Scope{e.ProjectID, e.Environment}
 	tx, err := s.begin(ctx, scope)
 	if err != nil {
 		return e, err
@@ -183,7 +179,7 @@ func (s *Service) Filter(ctx context.Context, e contracts.Envelope) (contracts.E
 // Write holds the same project lock as deletion/export. No in-flight write can
 // cross a deletion marker's commit; failures to read policy fail closed.
 func (s *Service) Write(ctx context.Context, e contracts.Envelope) error {
-	scope := Scope{e.OrganizationID, e.ProjectID, e.Environment}
+	scope := Scope{e.ProjectID, e.Environment}
 	tx, err := s.begin(ctx, scope)
 	if err != nil {
 		return err
@@ -229,7 +225,7 @@ func (s *Service) Enqueue(ctx context.Context, scope Scope, kind, subjectKind, v
 	}
 	defer tx.Rollback(context.Background())
 	var valid bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM neksora_ingestion.projects WHERE organization_id=$1 AND id=$2 AND environment=$3)", scope.args()...).Scan(&valid); err != nil {
+	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM neksora_ingestion.projects WHERE id=$1 AND environment=$2)", scope.args()...).Scan(&valid); err != nil {
 		return "", err
 	}
 	if !valid {
@@ -264,7 +260,7 @@ type Job struct {
 }
 
 func (s *Service) Jobs(ctx context.Context) ([]Job, error) {
-	rows, err := s.Pool.Query(ctx, "SELECT id::text,organization_id::text,project_id::text,environment,kind,state,attempts,last_error,artifact FROM neksora_lifecycle.jobs ORDER BY created_at DESC LIMIT 100")
+	rows, err := s.Pool.Query(ctx, "SELECT id::text,project_id::text,environment,kind,state,attempts,last_error,artifact FROM neksora_lifecycle.jobs ORDER BY created_at DESC LIMIT 100")
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +268,7 @@ func (s *Service) Jobs(ctx context.Context) ([]Job, error) {
 	jobs := []Job{}
 	for rows.Next() {
 		var j Job
-		if err = rows.Scan(&j.ID, &j.OrganizationID, &j.ProjectID, &j.Environment, &j.Kind, &j.State, &j.Attempts, &j.Error, &j.Artifact); err != nil {
+		if err = rows.Scan(&j.ID, &j.ProjectID, &j.Environment, &j.Kind, &j.State, &j.Attempts, &j.Error, &j.Artifact); err != nil {
 			return nil, err
 		}
 		jobs = append(jobs, j)
@@ -284,7 +280,7 @@ func (s *Service) expireExports(ctx context.Context, tx pgx.Tx, scope *Scope) er
 	query := "SELECT id::text FROM neksora_lifecycle.jobs WHERE kind='export' AND ((state='complete' AND expires_at<=now()) OR (state='pending' AND created_at<=now()-interval '7 days'))"
 	args := []any{}
 	if scope != nil {
-		query = "SELECT id::text FROM neksora_lifecycle.jobs WHERE kind='export' AND state IN ('pending','complete') AND organization_id=$1 AND project_id=$2 AND environment=$3"
+		query = "SELECT id::text FROM neksora_lifecycle.jobs WHERE kind='export' AND state IN ('pending','complete') AND project_id=$1 AND environment=$2"
 		args = scope.args()
 	}
 	rows, err := tx.Query(ctx, query+" FOR UPDATE SKIP LOCKED", args...)
@@ -331,7 +327,7 @@ func (s *Service) RunOne(ctx context.Context) (bool, error) {
 	}
 	var id, kind, subjectKind, value string
 	var scope Scope
-	err = tx.QueryRow(ctx, "SELECT id::text,organization_id::text,project_id::text,environment,kind,subject_kind,subject_value FROM neksora_lifecycle.jobs WHERE state='pending' AND next_attempt_at<=now() AND (kind='delete' OR created_at>now()-interval '7 days') ORDER BY CASE kind WHEN 'delete' THEN 0 ELSE 1 END,created_at LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&id, &scope.OrganizationID, &scope.ProjectID, &scope.Environment, &kind, &subjectKind, &value)
+	err = tx.QueryRow(ctx, "SELECT id::text,project_id::text,environment,kind,subject_kind,subject_value FROM neksora_lifecycle.jobs WHERE state='pending' AND next_attempt_at<=now() AND (kind='delete' OR created_at>now()-interval '7 days') ORDER BY CASE kind WHEN 'delete' THEN 0 ELSE 1 END,created_at LIMIT 1 FOR UPDATE SKIP LOCKED").Scan(&id, &scope.ProjectID, &scope.Environment, &kind, &subjectKind, &value)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err = s.expireExports(ctx, tx, nil); err != nil {
 			return false, err
@@ -351,11 +347,11 @@ func (s *Service) RunOne(ctx context.Context) (bool, error) {
 	prepared := false
 	work := func() error {
 		if kind == "delete" && subjectKind == "user" && value != "" {
-			aliases, err := s.Storage.VisitorAliases(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, value)
+			aliases, err := s.Storage.VisitorAliases(ctx, scope.ProjectID, scope.Environment, value)
 			if err != nil {
 				return err
 			}
-			pending, err := s.Broker.Aliases(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, value)
+			pending, err := s.Broker.Aliases(ctx, scope.ProjectID, scope.Environment, value)
 			if err != nil {
 				return err
 			}
@@ -377,13 +373,13 @@ func (s *Service) RunOne(ctx context.Context) (bool, error) {
 			for key := range blocked {
 				keys = append(keys, key)
 			}
-			if err = s.Storage.DeleteSuppressed(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, keys); err != nil {
+			if err = s.Storage.DeleteSuppressed(ctx, scope.ProjectID, scope.Environment, keys); err != nil {
 				return err
 			}
 			if err = deleteIdentity(ctx, tx, scope, keys); err != nil {
 				return err
 			}
-			if err = s.Broker.Redact(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, blocked); err != nil {
+			if err = s.Broker.Redact(ctx, scope.ProjectID, scope.Environment, blocked); err != nil {
 				return err
 			}
 			return s.expireExports(ctx, tx, &scope)
@@ -395,11 +391,11 @@ func (s *Service) RunOne(ctx context.Context) (bool, error) {
 			keys = append(keys, key)
 		}
 		if len(keys) > 0 {
-			if err = s.Storage.DeleteSuppressed(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, keys); err != nil {
+			if err = s.Storage.DeleteSuppressed(ctx, scope.ProjectID, scope.Environment, keys); err != nil {
 				return err
 			}
 		}
-		return s.Storage.Export(ctx, scope.OrganizationID, scope.ProjectID, scope.Environment, subjectKind, value, filepath.Join(s.ExportDir, artifactName(id)))
+		return s.Storage.Export(ctx, scope.ProjectID, scope.Environment, subjectKind, value, filepath.Join(s.ExportDir, artifactName(id)))
 	}
 	if err = work(); err != nil {
 		tx.Rollback(context.Background())
@@ -426,7 +422,7 @@ func (s *Service) RunOne(ctx context.Context) (bool, error) {
 
 // Guard serializes a durable downstream operation (including replay) with policy.
 func (s *Service) Guard(ctx context.Context, e contracts.Envelope, action func(contracts.Envelope) error) error {
-	scope := Scope{e.OrganizationID, e.ProjectID, e.Environment}
+	scope := Scope{e.ProjectID, e.Environment}
 	tx, err := s.begin(ctx, scope)
 	if err != nil {
 		return err
@@ -445,7 +441,7 @@ func (s *Service) PublishDeadLetter(ctx context.Context, d processing.DeadLetter
 	var e contracts.Envelope
 	// Apply deletion policy even to a JSON-decodable batch that failed the event
 	// contract. Unscoped/malformed bytes cannot be safely attributed to a tenant.
-	if json.Unmarshal(d.Data, &e) != nil || (Scope{e.OrganizationID, e.ProjectID, e.Environment}).Validate() != nil {
+	if json.Unmarshal(d.Data, &e) != nil || (Scope{e.ProjectID, e.Environment}).Validate() != nil {
 		return s.Broker.PublishDeadLetter(ctx, d)
 	}
 	return s.Guard(ctx, e, func(filtered contracts.Envelope) error {

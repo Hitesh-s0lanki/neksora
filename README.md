@@ -7,7 +7,7 @@ neksora. is a customer intelligence platform in development. Its first component
 ## Current status
 
 - **Available:** Browser SDK, hosted tracking script, local demo, Go ingestion and worker services with PostgreSQL project configuration, durable NATS JetStream messaging, ClickHouse event storage, tests, and build tooling.
-- **Available:** Next.js management dashboard with Clerk login and a FastAPI API for tenant memberships, roles, project settings, and collection-key management. See [setup](services/backend/README.md).
+- **Available:** Next.js management dashboard with Clerk login and a FastAPI API for single-owner projects, project settings, and collection-key management. See [setup](services/backend/README.md).
 - **Planned:** Public hosted ingestion endpoint, advanced event enrichment and session processing, analytics reporting dashboard, customer profiles, and intelligence services.
 
 The hosted script is ready to load into a website. Receiving and storing events requires a compatible ingestion endpoint; neksora does not yet provide a public collection URL or hosted project-key provisioning. The Go ingestion service includes a CLI for provisioning test and production project keys.

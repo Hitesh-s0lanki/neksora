@@ -32,7 +32,7 @@ func run() error {
 	action := flag.String("action", "check-db", "check-db, migrate, provision, identity-policy, email-policy, revoke, broker-init, server-key-create, server-key-revoke")
 	env := flag.String("env", "../../.env", "environment file")
 	migrations := flag.String("migrations", "../../databases/postgres/migrations", "migration directory")
-	org := flag.String("organization", "", "existing organization UUID; omitted creates an organization")
+	owner := flag.String("owner", "", "project owner Clerk user ID (user_...)")
 	name := flag.String("name", "", "project name")
 	environment := flag.String("environment", "test", "test or production")
 	origins := flag.String("origins", "", "comma-separated exact website origins")
@@ -170,12 +170,8 @@ func run() error {
 			return errors.New("cannot begin project provisioning")
 		}
 		defer tx.Rollback(ctx)
-		organizationID := *org
-		if organizationID == "" {
-			organizationID = uuid()
-			if _, err = tx.Exec(ctx, `INSERT INTO neksora_ingestion.organizations(id,name) VALUES($1,$2)`, organizationID, *name); err != nil {
-				return errors.New("organization provisioning failed")
-			}
+		if !strings.HasPrefix(*owner, "user_") || strings.TrimSpace(*owner) != *owner {
+			return errors.New("provisioning requires a --owner Clerk user ID (user_...)")
 		}
 		projectID := uuid()
 		keyBytes := make([]byte, 32)
@@ -184,8 +180,8 @@ func run() error {
 		}
 		key := "pk_" + hex.EncodeToString(keyBytes)
 		hash := sha256.Sum256([]byte(key))
-		if _, err = tx.Exec(ctx, `INSERT INTO neksora_ingestion.projects(id,organization_id,name,environment,allowed_origins,allow_identified,events_per_minute) VALUES($1,$2,$3,$4,$5,$6,$7)`, projectID, organizationID, *name, *environment, allowed, *identified, *quota); err != nil {
-			return errors.New("project provisioning failed; check organization and duplicate project names")
+		if _, err = tx.Exec(ctx, `INSERT INTO neksora_ingestion.projects(id,owner_user_id,name,environment,allowed_origins,allow_identified,events_per_minute) VALUES($1,$2,$3,$4,$5,$6,$7)`, projectID, *owner, *name, *environment, allowed, *identified, *quota); err != nil {
+			return errors.New("project provisioning failed; check owner and duplicate project names")
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO neksora_ingestion.collection_keys(key_hash,project_id) VALUES($1,$2)`, hash[:], projectID); err != nil {
 			return errors.New("collection key provisioning failed")
@@ -193,7 +189,7 @@ func run() error {
 		if tx.Commit(ctx) != nil {
 			return errors.New("project provisioning commit failed")
 		}
-		return json.NewEncoder(os.Stdout).Encode(map[string]string{"organization_id": organizationID, "project_id": projectID, "project_key": key, "environment": *environment})
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"project_id": projectID, "project_key": key, "environment": *environment})
 	case "revoke":
 		tag, err := pool.Exec(ctx, `UPDATE neksora_ingestion.collection_keys SET revoked_at=now() WHERE project_id=$1 AND revoked_at IS NULL`, *project)
 		if err != nil {

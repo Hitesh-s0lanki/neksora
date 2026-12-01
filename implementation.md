@@ -12,14 +12,14 @@ The tracking foundation below is implemented in source. Database migrations and 
 | `context.session.id` / `$session_id` | One visit | Shared across same-origin tabs in identified mode; rotates after idle timeout, 24 hours, reset or account change |
 | `anonymous_id` / `$device_id` | One browser visitor | Random browser UUID, persisted only in identified mode; not a hardware ID |
 | `user_id` / `$user_id` | Application account | Host supplies its immutable account ID after authentication; never use email as the account key |
-| `customer_id` / `$customer_id` | Internal customer UUID | Server-derived UUIDv8, scoped to organization, project, environment and account ID; shared across devices |
+| `customer_id` / `$customer_id` | Internal customer UUID | Server-derived UUIDv8, scoped to project, environment and account ID; shared across devices |
 | `distinct_id` | Event's supplied identity | `user:<user_id>`, otherwise `visitor:<anonymous_id>`; omitted without identity |
 | `person_id` | Resolved reporting identity | Existing user/visitor key; eligible pre-login events resolve through visitor links |
 | `email` / `$email` | Optional current profile attribute | Explicit identify trait plus SDK and project permission; never a matching key |
 
 A visitor UUID belongs to a browser profile and origin, not a physical device. Different browsers, private browsing, storage clearing and unrelated domains produce separate visitors. Identify the same authenticated account on each device to consolidate activity. No IP matching or fingerprinting is used.
 
-The customer UUID uses the SHA-256 namespace `neksora:customer:v1`, canonical organization/project UUIDs, environment and exact account ID, separated by NUL bytes, with UUIDv8 version/variant bits. The shared Go function and ClickHouse expression implement the same algorithm and are tested against each other. It is an identifier, not an authentication credential. Anonymous mode has no customer UUID.
+The customer UUID uses the SHA-256 namespace `neksora:customer:v1`, canonical project UUID, environment and exact account ID, separated by NUL bytes, with UUIDv8 version/variant bits. The shared Go function and ClickHouse expression implement the same algorithm and are tested against each other. It is an identifier, not an authentication credential. Anonymous mode has no customer UUID.
 
 ## Delivered behavior
 
@@ -49,7 +49,7 @@ Email updates use `(event timestamp, event UUID)` ordering. Duplicate delivery a
 
 ### Conflict handling and customer profiles
 
-PostgreSQL `neksora_identity.customer_profiles` stores the stable customer UUID, account ID, last activity and optional email. `visitor_bindings` records the first account association for a visitor. Both are tenant/project/environment scoped.
+PostgreSQL `neksora_identity.customer_profiles` stores the stable customer UUID, account ID, last activity and optional email. `visitor_bindings` records the first account association for a visitor. Both are project/environment scoped.
 
 The worker serializes identity updates with existing project privacy locks. A later conflicting account keeps its explicit event but loses the other account's visitor/session association and is marked with `context.identity_conflict`. It cannot overwrite the original binding. Historical visitors already associated with multiple account IDs have ambiguous pre-login activity left unassigned by the ClickHouse view.
 
@@ -123,8 +123,8 @@ Never attach analytics identity automatically to third-party requests or reuse o
 ## Backend and dashboard
 
 - `GET .../analytics/events/{event_id}` returns canonical system properties and redacted custom properties, within the authorized project.
-- `GET .../analytics/people/{customer_id}` requires owner/admin access and returns the current profile. `$email` is included only when current project policy permits it.
-- `GET .../analytics/events?customer_id=<UUID>&...` filters the retained timeline across devices. Existing date bounds, pagination and tenant scoping apply; the UUID filter also works on other analytical reports.
+- `GET .../analytics/people/{customer_id}` requires the project owner and returns the current profile. `$email` is included only when current project policy permits it.
+- `GET .../analytics/events?customer_id=<UUID>&...` filters the retained timeline across devices. Existing date bounds, pagination and project scoping apply; the UUID filter also works on other analytical reports.
 - Live events prioritizes event names and redacted parameter previews. Click an event to see its full parameters and context; identifiers and profile actions stay under collapsed “Technical details”. A single “Filters” popover contains event name, country, device and customer filters. Pagination offers 10, 25, 50 or 100 rows per page with First/Previous/Next controls and visible ranges. It fixes the event time window while paging and pauses auto-refresh on older pages; refreshing returns to the newest page. Existing rows remain visible during updates, with reduced-motion support for row transitions. Delivery receipts and manual event-ID lookup stay under collapsed “Collection diagnostics”.
 - Project settings separately enable identity fields and profile email. Disabling identity in the form clears the email toggle.
 
