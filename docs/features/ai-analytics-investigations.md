@@ -4,7 +4,10 @@
 
 **Product:** neksora. — Next-generation customer intelligence  
 
-**Status:** Planned.  
+**Status:** Partially implemented. Scheduled marketing recommendations now run in
+the backend and appear in the dashboard; broader conversational investigations
+and proactive alerts remain planned. See the
+[marketing recommendations implementation](../marketing-recommendations.md).
 **Delivery stage:** AI and read-only MCP; scheduled summaries later.  
 **Roadmap tasks:** 44–47, 49.  
 **Last updated:** 27 November 2026.
@@ -35,6 +38,14 @@ Example: Conversion fell by 24% relative to the prior period. The assistant iden
 Dependencies refer to needed capabilities, not completion of every linked specification. Governance applies throughout. Source integrations can precede segmentation; audience destinations require eligible segment membership.
 
 ## Implementation locations
+
+Implemented recommendation pipeline:
+
+- `services/backend/neksora_backend/marketing/`
+- `services/backend/neksora_backend/agents/prompts/marketing_*.md`
+- `apps/dashboard/components/dashboard/marketing-recommendations.tsx`
+- `databases/postgres/migrations/009_marketing_recommendations.sql`
+- `infra/cron/marketing.cron`
 
 - `services/intelligence/src/assistant/ (planned)`
 - `services/intelligence/src/investigations/ (planned)`

@@ -189,3 +189,68 @@ func TestBrokerClickHouseIntegration(t *testing.T) {
 		t.Fatalf("redelivery inflated pipeline count: %d", count)
 	}
 }
+
+func TestCleanupProtectsUnacknowledgedGaps(t *testing.T) {
+	n, consumer := setupBroker(t)
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		if _, err := n.JS.Publish(ctx, n.Config.Subject, []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := consumer.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := consumer.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = second.DoubleAck(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stream, _ := n.JS.Stream(ctx, n.Config.Stream)
+	info, _ := stream.Info(ctx)
+	if info.State.Msgs != 3 {
+		t.Fatal("cleanup crossed an unacknowledged gap")
+	}
+	if err = first.DoubleAck(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	info, _ = stream.Info(ctx)
+	if info.State.Msgs != 1 {
+		t.Fatalf("processed prefix not reclaimed: %d", info.State.Msgs)
+	}
+	third, err := consumer.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = third.DoubleAck(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	info, _ = stream.Info(ctx)
+	if info.State.Msgs != 0 {
+		t.Fatal("completed queue did not drain")
+	}
+	// Never infer completion when another consumer might still need the data.
+	if _, err = stream.CreateConsumer(ctx, jetstream.ConsumerConfig{Durable: "other", AckPolicy: jetstream.AckExplicitPolicy}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = n.Cleanup(ctx); err == nil {
+		t.Fatal("cleanup ignored an unexpected consumer")
+	}
+	dlq, _ := n.JS.Stream(ctx, n.Config.DLQStream)
+	info, _ = dlq.Info(ctx)
+	if info.Config.MaxAge != contracts.DeadLetterRetention {
+		t.Fatal("dead letters have no bounded expiry")
+	}
+}

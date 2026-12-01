@@ -1,0 +1,52 @@
+{
+  "name": "@neksora/sdk-node",
+  "version": "0.1.0",
+  "description": "Typed Node.js analytics client for authenticated Neksora ingestion",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cjs.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build",
+    "prepublishOnly": "node --input-type=commonjs -e \"if(require('./package.json').license==='UNLICENSED')throw new Error('Choose the public SDK license before publishing')\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hitesh-s0lanki/neksora.git",
+    "directory": "packages/sdk-node"
+  },
+  "homepage": "https://github.com/Hitesh-s0lanki/neksora/tree/main/packages/sdk-node",
+  "bugs": {
+    "url": "https://github.com/Hitesh-s0lanki/neksora/issues"
+  }
+}

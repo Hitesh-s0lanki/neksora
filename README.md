@@ -7,7 +7,8 @@ neksora. is a customer intelligence platform in development. Its first component
 ## Current status
 
 - **Available:** Browser SDK, hosted tracking script, local demo, Go ingestion and worker services with PostgreSQL project configuration, durable NATS JetStream messaging, ClickHouse event storage, tests, and build tooling.
-- **Planned:** Public hosted ingestion endpoint, advanced event enrichment and session processing, analytics dashboard, customer profiles, and intelligence services.
+- **Available:** Next.js management dashboard with Clerk login and a FastAPI API for tenant memberships, roles, project settings, and collection-key management. See [setup](services/backend/README.md).
+- **Planned:** Public hosted ingestion endpoint, advanced event enrichment and session processing, analytics reporting dashboard, customer profiles, and intelligence services.
 
 The hosted script is ready to load into a website. Receiving and storing events requires a compatible ingestion endpoint; neksora does not yet provide a public collection URL or hosted project-key provisioning. The Go ingestion service includes a CLI for provisioning test and production project keys.
 
@@ -143,3 +144,15 @@ Commit and push script or configuration changes to the connected deployment bran
 - [Ordered build roadmap](docs/build-roadmap.md)
 - [Feature list and individual specifications](docs/features/README.md)
 - [Browser SDK reference](packages/sdk-web/README.md)
+
+## Node.js SDK
+
+The local [`@neksora/sdk-node`](packages/sdk-node/README.md) package supports Node.js
+22+, JavaScript ESM/CommonJS and TypeScript. It uses authenticated server ingestion
+with per-event identities, batching, retries and bounded shutdown. Run
+`npm run sdk-node:check` to verify the packed package; see
+[Node SDK delivery](docs/node-sdk.md) for setup and publishing prerequisites.
+The package has not been published to npm.
+
+For separate Render deployments using GitHub Container Registry images, see the
+[Render deployment guide](docs/render-deployment.md).

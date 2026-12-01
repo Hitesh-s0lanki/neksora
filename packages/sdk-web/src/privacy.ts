@@ -1,10 +1,14 @@
+import { SYSTEM_PROPERTIES, identifyEmail } from './identity.js';
 import type { EventContext, JsonValue, Properties, SDKOptions } from './types.js';
 
 const sensitive = /password|passwd|secret|token|authorization|cookie|email|phone|credit.?card|card.?number|cvv|ssn/i;
 const unsafe = new Set(['__proto__', 'prototype', 'constructor']);
 
-export function sanitize(properties: Properties, options: SDKOptions): Properties {
+export function sanitize(properties: Properties, options: SDKOptions, identify = false): Properties {
   const extra = new Set(options.redactKeys?.map((key) => key.toLowerCase()));
+  const emailAllowed = identify && options.collectUserEmail === true && !extra.has('email') && !extra.has('$email') && (!options.propertyAllowlist || options.propertyAllowlist.includes('email') || options.propertyAllowlist.includes('$email'));
+  const normalized = identify ? identifyEmail(properties, emailAllowed) : { traits: properties };
+  for (const key of Object.keys(normalized.traits)) if (SYSTEM_PROPERTIES.has(key)) throw new TypeError('Reserved system property');
   const visit = (value: unknown, depth: number): JsonValue | undefined => {
     if (depth > 6) return undefined;
     if (value === null || typeof value === 'boolean') return value;
@@ -25,7 +29,9 @@ export function sanitize(properties: Properties, options: SDKOptions): Propertie
     }
     return result;
   };
-  return (visit(properties, 0) as Properties | undefined) ?? {};
+  const result = (visit(normalized.traits, 0) as Properties | undefined) ?? {};
+  if ('email' in normalized && normalized.email !== undefined) result.email = normalized.email;
+  return result;
 }
 
 export function cleanURL(raw: string, base?: string): string | undefined {
@@ -46,13 +52,29 @@ export function context(win: Window, options: SDKOptions, virtualReferrer?: stri
       ...(options.collectPageTitle ? { title: win.document.title.slice(0, 256) } : {}) },
     language: win.navigator.language,
   };
+  if (options.collectTimezone !== false) {
+    // Offset belongs to the event's date; IANA name preserves DST rules for reporting.
+    result.timezone_offset_minutes = -new Date().getTimezoneOffset();
+    try {
+      const timezone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (timezone) result.timezone = timezone;
+    } catch { /* Restricted runtimes may expose only the offset. */ }
+  }
   if (options.collectDeviceInfo) {
     const ua = win.navigator.userAgent;
-    const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other';
-    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Other';
+    const browserMatch = /(?:EdgA|EdgiOS|Edg)\/([\d.]+)/.exec(ua) ?? /OPR\/([\d.]+)/.exec(ua) ??
+      /(?:Firefox|FxiOS)\/([\d.]+)/.exec(ua) ?? /(?:Chrome|CriOS)\/([\d.]+)/.exec(ua) ?? /Version\/([\d.]+).*Safari\//.exec(ua);
+    const browser = /EdgA?\/|EdgiOS\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\/|FxiOS\//.test(ua) ? 'Firefox' : /Chrome\/|CriOS\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Other';
+    const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && win.navigator.maxTouchPoints > 1);
+    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) || ipad ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Other';
+    const osVersion = (os === 'iOS' ? /(?:CPU(?: iPhone)? OS|iPhone OS) ([\d_]+)/ : os === 'Android' ? /Android ([\d.]+)/ : os === 'Windows' ? /Windows NT ([\d.]+)/ : os === 'macOS' ? /Mac OS X ([\d_]+)/ : /$^/).exec(ua)?.[1]?.replaceAll('_', '.');
     result.device = {
-      browser, os, type: /iPad|Tablet/.test(ua) ? 'tablet' : /Mobi|iPhone|Android/.test(ua) ? 'mobile' : 'desktop',
+      browser, ...(browserMatch ? { browser_version: browserMatch[1] } : {}), os,
+      ...(osVersion ? { os_version: osVersion } : {}),
+      type: ipad || /Tablet/.test(ua) || (/Android/.test(ua) && !/Mobi/.test(ua)) ? 'tablet' : /Mobi|iPhone|iPod/.test(ua) ? 'mobile' : 'desktop',
       viewport_width: win.innerWidth, viewport_height: win.innerHeight,
+      screen_width: win.screen.width, screen_height: win.screen.height,
+      pixel_ratio: win.devicePixelRatio || 1, touch: win.navigator.maxTouchPoints > 0,
     };
   }
   if (options.collectCampaigns) {

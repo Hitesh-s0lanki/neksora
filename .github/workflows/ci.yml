@@ -16,6 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  containers:
+    name: Container builds
+    uses: ./.github/workflows/container-images.yml
+
   workflows:
     name: Workflow validation
     runs-on: ubuntu-latest
@@ -76,6 +80,24 @@ jobs:
       - run: npm run release:build
       - name: Verify archive contents, checksums, and executable entry points
         run: node scripts/verify-release.mjs linux amd64
+
+  node-sdk:
+    name: Node SDK (${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run sdk-node:check
 
   worker:
     name: Go worker
@@ -160,15 +182,55 @@ jobs:
       - name: Build SDK and test hosted demo in Chromium
         run: npm run test:browser
 
+  dashboard:
+    name: Next.js dashboard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dashboard:check
+      - run: npm run dashboard:build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run dashboard:test
+
+  backend:
+    name: FastAPI access control
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv
+      - run: uv sync --directory services/backend --locked
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: npm run backend:test:integration
+
   ci:
     name: CI
     if: ${{ always() }}
-    needs: [sdk, browser, ingestion, worker, workflows, integration, packages]
+    needs: [sdk, node-sdk, browser, ingestion, worker, workflows, integration, packages, dashboard, backend, containers]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Require every check to pass
         env:
+          CONTAINERS_RESULT: ${{ needs.containers.result }}
+          NODE_SDK_RESULT: ${{ needs.node-sdk.result }}
+          DASHBOARD_RESULT: ${{ needs.dashboard.result }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
           SDK_RESULT: ${{ needs.sdk.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
           INGESTION_RESULT: ${{ needs.ingestion.result }}
@@ -177,6 +239,10 @@ jobs:
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           PACKAGES_RESULT: ${{ needs.packages.result }}
         run: |
+          test "$CONTAINERS_RESULT" = success
+          test "$NODE_SDK_RESULT" = success
+          test "$DASHBOARD_RESULT" = success
+          test "$BACKEND_RESULT" = success
           test "$SDK_RESULT" = success
           test "$BROWSER_RESULT" = success
           test "$INGESTION_RESULT" = success

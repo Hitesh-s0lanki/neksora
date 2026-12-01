@@ -38,7 +38,7 @@ test('omitted consent enables collection in both privacy modes and opt-out still
     client.track('after_opt_out');
     await client.flush();
     assert.equal(requests.length, 1);
-    assert.equal(win.localStorage.length, 0);
+    assert.equal(win.localStorage.length, mode === 'identified' ? 1 : 0);
   }
 });
 
@@ -48,7 +48,7 @@ test('explicit denial discards events until enabled and starts at the current pa
   client.identify('customer-1');
   await client.flush();
   assert.equal(requests.length, 0);
-  assert.equal(win.localStorage.length, 0);
+  assert.equal(win.localStorage.length, 1); // Non-identifying denial marker.
   client.setConsent(true);
   await client.flush();
   assert.deepEqual(requests[0].payload.events.map((event) => event.name), ['$pageview']);
@@ -84,7 +84,7 @@ test('identified mode links activity and reset rotates identity and purges pendi
   assert.equal(new Set(events.map((event) => event.anonymous_id)).size, 1);
   assert.equal(events[1].user_id, 'user-1');
   assert.equal(events[2].group_id, 'account-1');
-  assert.equal(win.localStorage.length, 1);
+  assert.equal(win.localStorage.length, 2); // Visitor and account binding.
   client.track('discard-on-logout');
   client.reset();
   assert.equal(win.localStorage.length, 0);
@@ -114,7 +114,7 @@ test('denied consent clears a previously persisted visitor on a new initializati
   assert.equal(win.localStorage.length, 1);
   client.destroy();
   const next = new AnalyticsClient({ projectKey: 'pk_test', endpoint: 'https://events.example/v1/batch', mode: 'identified', consent: false }, win);
-  assert.equal(win.localStorage.length, 0);
+  assert.equal(win.localStorage.length, 1); // Only the denial marker remains.
   next.destroy();
 });
 
@@ -220,7 +220,7 @@ test('consent revocation aborts in-flight delivery and prevents requeue', async 
   const pending = client.flush();
   client.setConsent(false);
   assert.equal(signal.aborted, true);
-  assert.equal(win.localStorage.length, 0);
+  assert.equal(win.localStorage.length, 1); // Only the denial marker remains.
   await pending;
   client.track('after-optout');
   await client.flush();
@@ -369,4 +369,47 @@ test('invalid endpoints/config are rejected; package import is safe without a br
   }
   assert.throws(() => new AnalyticsClient({ projectKey: 'p', endpoint: 'https://events.example', batchSize: 0 }, win));
   assert.throws(() => new AnalyticsClient({ projectKey: 'p', endpoint: 'https://events.example' }), /browser/);
+});
+
+test('UTF-8 identity and event-name limits match ingestion before an invalid event can enter a batch', async (t) => {
+  const {client, requests} = setup(t, {mode:'identified'});
+  assert.throws(() => client.identify('界'.repeat(86)), /256 UTF-8 bytes/);
+  assert.throws(() => client.track('界'.repeat(67)), /200 UTF-8 bytes/);
+  client.identify('界'.repeat(85));
+  client.track('界'.repeat(66));
+  await client.flush();
+  assert.equal(requests[0].payload.events.length, 2);
+});
+
+test('script campaign attribute opts into all five UTMs and preserves landing attribution', async (t) => {
+  const script = await readFile(new URL('../dist/tracker.js', import.meta.url), 'utf8');
+  const campaign = { utm_source: 'google', utm_medium: 'cpc', utm_campaign: 'launch', utm_term: 'analytics', utm_content: 'hero' };
+  for (const setting of ['', 'false', 'true']) {
+    const requests = [];
+    const dom = new JSDOM(`<script data-project-key="attributes" data-endpoint="https://events.example/v1/batch" data-collect-campaigns="${setting}">${script}</script>`, {
+      url: `https://shop.example/?${new URLSearchParams(campaign)}&email=private@example.com`, runScripts: 'dangerously',
+      beforeParse(win) {
+        win.TextEncoder = TextEncoder;
+        win.AbortController = AbortController;
+        win.fetch = async (_, init) => { requests.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); };
+      },
+    });
+    t.after(() => { dom.window.neksora('destroy'); dom.window.close(); });
+    await dom.window.neksora('flush');
+    const page = requests.flatMap(batch => batch.events).find(event => event.type === 'page');
+    assert.ok(page);
+    assert.equal(page.context.page.url, 'https://shop.example/');
+    if (setting === 'true') {
+      assert.deepEqual(page.context.campaign, campaign);
+      assert.deepEqual(page.context.session.campaign, campaign);
+      dom.window.history.pushState({}, '', '/next?utm_source=other');
+      dom.window.neksora('track', 'later_activity');
+      await dom.window.neksora('flush');
+      const later = requests.flatMap(batch => batch.events).find(event => event.name === 'later_activity');
+      assert.deepEqual(later.context.session.campaign, campaign);
+    } else {
+      assert.equal(page.context.campaign, undefined);
+      assert.equal(page.context.session.campaign, undefined);
+    }
+  }
 });

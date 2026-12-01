@@ -9,9 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -62,42 +59,15 @@ func (s *ClickHouse) Ready(ctx context.Context) error {
 	if err := s.Conn.Exec(ctx, "SELECT * FROM "+s.Database+".events LIMIT 0"); err != nil {
 		return errors.New("ClickHouse event schema is unavailable; run worker migrations")
 	}
-	return nil
-}
-func (s *ClickHouse) Migrate(ctx context.Context, dir string) error {
-	if !config.ValidDatabase(s.Database) {
-		return errors.New("invalid database name")
+	var steps uint64
+	if err := s.Conn.QueryRow(ctx, "SELECT uniqExact(step) FROM "+s.Database+".schema_migrations WHERE name='003_retention_sessions.sql' AND step IN (1,2,3)").Scan(&steps); err != nil || steps != 3 {
+		return errors.New("ClickHouse lifecycle migrations are incomplete; run worker migrations")
 	}
-	if err := s.Conn.Exec(ctx, "CREATE DATABASE IF NOT EXISTS "+s.Database); err != nil {
-		return errors.New("cannot create ClickHouse database")
+	if err := s.Conn.Exec(ctx, "SELECT * FROM "+s.Database+".sessions LIMIT 0"); err != nil {
+		return errors.New("ClickHouse session schema is unavailable")
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-	if err != nil || len(files) == 0 {
-		return errors.New("no ClickHouse migrations found")
-	}
-	sort.Strings(files)
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			return errors.New("cannot read ClickHouse migration")
-		}
-		// Initial migrations contain no string literals with semicolons. Strip SQL
-		// line comments before executing statements individually (native protocol).
-		lines := strings.Split(string(raw), "\n")
-		for i, line := range lines {
-			if strings.HasPrefix(strings.TrimSpace(line), "--") {
-				lines[i] = ""
-			}
-		}
-		sql := strings.ReplaceAll(strings.Join(lines, "\n"), "{database}", s.Database)
-		for _, statement := range strings.Split(sql, ";") {
-			if strings.TrimSpace(statement) == "" {
-				continue
-			}
-			if err = s.Conn.Exec(ctx, statement); err != nil {
-				return errors.New("ClickHouse migration failed: " + filepath.Base(file))
-			}
-		}
+	if err := s.Conn.Exec(ctx, "SELECT customer_id FROM "+s.Database+".analytics_events LIMIT 0"); err != nil {
+		return errors.New("customer identity migration unavailable; run worker migrations")
 	}
 	return nil
 }

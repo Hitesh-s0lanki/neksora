@@ -106,6 +106,8 @@ Reference: https://github.com/plausible/analytics and https://plausible.io/docs
 
 ### 5.4 Identity resolution and Customer 360
 
+**Tracking foundation implemented in source (1 December 2026):** browser visitor UUIDs, session continuity, stable tenant-scoped customer UUIDs derived from immutable application account IDs, conflict-safe visitor bindings, opt-in profile email, and authorized event inspection/customer filtering. This does not constitute the full verified CRM identity graph. See the [implementation and delivery plan](../implementation.md) for deployment requirements, privacy limits, verification and remaining work.
+
 - Unified customer profile with a stable internal customer ID.
 - Link consented anonymous activity to a known customer after identification where permitted.
 - Deterministic identity matching using verified account IDs, CRM IDs or other authorized identifiers.

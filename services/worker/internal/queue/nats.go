@@ -13,6 +13,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/neksora/neksora/packages/contracts"
 	"github.com/neksora/neksora/services/worker/internal/config"
 	"github.com/neksora/neksora/services/worker/internal/processing"
 )
@@ -44,7 +45,7 @@ func (n *NATS) Provision(ctx context.Context) error {
 	if _, err := n.JS.Stream(ctx, c.Stream); err != nil {
 		return errors.New("source stream missing; run ingestion broker-init first")
 	}
-	if _, err := n.JS.CreateStream(ctx, jetstream.StreamConfig{Name: c.DLQStream, Subjects: []string{c.DLQSubject}, Storage: jetstream.FileStorage, Retention: jetstream.LimitsPolicy, Discard: jetstream.DiscardNew, MaxBytes: c.DLQMaxBytes, MaxMsgSize: 1048576, Replicas: c.Replicas, Duplicates: 10 * time.Minute}); err != nil {
+	if _, err := n.JS.CreateOrUpdateStream(ctx, jetstream.StreamConfig{Name: c.DLQStream, Subjects: []string{c.DLQSubject}, Storage: jetstream.FileStorage, Retention: jetstream.LimitsPolicy, Discard: jetstream.DiscardNew, MaxAge: contracts.DeadLetterRetention, MaxBytes: c.DLQMaxBytes, MaxMsgSize: 1048576, Replicas: c.Replicas, Duplicates: 10 * time.Minute}); err != nil {
 		return errors.New("cannot provision dead-letter stream; check existing settings")
 	}
 	_, err := n.JS.CreateConsumer(ctx, c.Stream, jetstream.ConsumerConfig{
@@ -73,7 +74,11 @@ func (n *NATS) Consumer(ctx context.Context) (jetstream.Consumer, error) {
 			return nil, errors.New("cannot read worker stream configuration")
 		}
 		cfg := info.Config
-		if cfg.Storage != jetstream.FileStorage || cfg.Retention != jetstream.LimitsPolicy || cfg.Discard != jetstream.DiscardNew || cfg.MaxAge != 0 || cfg.MaxMsgs > 0 || cfg.MaxMsgsPerSubject > 0 {
+		age := time.Duration(0)
+		if name == c.DLQStream {
+			age = contracts.DeadLetterRetention
+		}
+		if cfg.Storage != jetstream.FileStorage || cfg.Retention != jetstream.LimitsPolicy || cfg.Discard != jetstream.DiscardNew || cfg.MaxAge != age || cfg.MaxMsgs > 0 || cfg.MaxMsgsPerSubject > 0 {
 			return nil, errors.New("worker streams require file storage and retention without automatic eviction")
 		}
 		subject := c.Subject
@@ -98,7 +103,7 @@ func (n *NATS) Consumer(ctx context.Context) (jetstream.Consumer, error) {
 	if err != nil {
 		return nil, errors.New("cannot inspect worker consumer")
 	}
-	if info.Config.AckPolicy != jetstream.AckExplicitPolicy || info.Config.AckWait < c.ProcessingTimeout+10*time.Second || info.Config.MaxDeliver != -1 || info.Config.FilterSubject != c.Subject || info.Config.DeliverSubject != "" || info.Config.Durable != c.Consumer {
+	if info.Config.AckPolicy != jetstream.AckExplicitPolicy || info.Config.AckWait < c.ProcessingTimeout+10*time.Second || info.Config.MaxDeliver != -1 || info.Config.FilterSubject != c.Subject || info.Config.DeliverSubject != "" || info.Config.Durable != c.Consumer || info.Config.DeliverPolicy != jetstream.DeliverAllPolicy || info.Config.InactiveThreshold != 0 {
 		return nil, errors.New("unsafe or incompatible worker consumer configuration")
 	}
 	return consumer, nil
@@ -117,6 +122,23 @@ func (n *NATS) PublishDeadLetter(ctx context.Context, d processing.DeadLetter) e
 }
 func (n *NATS) Run(ctx context.Context, consumer jetstream.Consumer, p *processing.Processor, log *slog.Logger) error {
 	var wg sync.WaitGroup
+	wg.Go(func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			cleanup, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, err := n.Cleanup(cleanup)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.Warn("processed-message cleanup failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	})
 	for i := 0; i < n.Config.Concurrency; i++ {
 		wg.Go(func() {
 			for {

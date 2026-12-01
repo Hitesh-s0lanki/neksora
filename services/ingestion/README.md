@@ -126,12 +126,15 @@ permissions, durable disks, deliberate replication (`NATS_REPLICAS`), backup and
 recovery procedures, and capacity monitoring. Do not remove the volume while it
 contains unprocessed events. Default local connections have no credentials.
 
-Before external collection, deploy the implemented worker and complete deletion
-controls and a processed-event retention policy. The worker uses a durable explicit-ack
-pull consumer, database-write-before-ack behavior, and retry/dead-letter handling.
-Limits retention keeps source messages after acknowledgment, so retained data
-accumulates and ingestion stops when the stream fills unless managed cleanup is added. Stream readiness checks
-availability and safe retention settings, not downstream analytics freshness.
+The worker uses a durable explicit-ack pull consumer, database-write-before-ack
+behavior, retry/dead-letter handling, and automatic cleanup of its contiguous
+acknowledged prefix. Unprocessed backlog remains protected. Ingestion and worker
+writes consult durable deletion markers; unavailable lifecycle policy rejects
+collection with a retryable response. Suppressed events are reported explicitly
+and are not forwarded. See [pipeline operations](../../docs/pipeline-operations.md)
+for retention, administrative export/deletion jobs, replay and recovery procedures.
+Stream readiness checks availability and safe retention settings, not downstream
+analytics freshness. Production deployment and monitoring remain necessary.
 
 `/healthz` is process health; `/readyz` checks schema access and stream availability.
 Structured logs expose accepted project/event counts and rejected response codes;
@@ -156,3 +159,41 @@ keys, scope, rate limits, and revocation against the configured database.
 API reference dependencies: [pgx pool](https://pkg.go.dev/github.com/jackc/pgx/v5/pgxpool),
 [JetStream](https://docs.nats.io/concepts/jetstream), and
 [Go JetStream client](https://pkg.go.dev/github.com/nats-io/nats.go/jetstream).
+
+## Dashboard diagnostics
+
+Migration `005_collection_diagnostics.sql` adds one bounded operational row per
+project/environment. Once a key resolves, the collector records broker-acknowledged
+submission counts and server-owned project rejection codes. At most 200 IDs from
+the latest accepted batch support event lookup for 24 hours. No event contents,
+identities, raw error messages, collection keys, or IPs are stored there. Counters
+include retries. Unknown keys and malformed unscoped requests cannot be attributed.
+
+This telemetry is best effort after publish acknowledgement; diagnostics failures
+never change a durable accepted response into a failed delivery. The dashboard can
+compare receipt evidence with ClickHouse availability via its authorized status API.
+Apply PostgreSQL migrations before restarting the collector and backend; grant the
+ingestion runtime role INSERT/UPDATE on `collection_diagnostics` and the backend
+role SELECT. Diagnostics do not replace JetStream as the durable event queue.
+
+## Authenticated Node collection
+
+`POST /v1/server/batch` accepts server SDK batches using an expiring, scoped
+`Authorization: Bearer sk_...` credential. This endpoint does not accept public
+browser keys, browser origins, tenant IDs or a project key in its body. Server
+credentials are hash-only in PostgreSQL, project/environment scoped and revocable.
+Server events may omit page URLs. Explicit visitor IP is enriched and removed
+before queue publication; server machine context is never assumed to be visitor
+context. See [Node SDK delivery](../../docs/node-sdk.md) for migrations, worker-first
+rollout, credential provisioning, examples and npm publication requirements.
+
+## Profile email policy
+
+Apply PostgreSQL migration `007_customer_identity.sql` before this release.
+Identified collection and profile email are separate project permissions, with
+email disabled by default. Configure `--action email-policy --project PROJECT_UUID
+--environment test --allow-user-email=true` after enabling identified collection,
+or use project settings. Only a validated top-level identify email/removal is
+permitted; nested/custom event emails cannot bypass the shared contract. Ingestion
+adds trusted envelope permission metadata, and the worker rechecks current policy
+before writes. See [user tracking](../../implementation.md).

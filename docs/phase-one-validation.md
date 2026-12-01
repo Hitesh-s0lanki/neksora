@@ -53,10 +53,8 @@ remove only their uniquely named test databases.
 
 - Deploy the rebuilt tracker and rerun hosted/idle-delivery verification.
 - Set traffic targets and benchmark capacity; functional tests are not load tests.
-- Add monitored cleanup of processed JetStream history; source acknowledgment
-  does not currently remove retained messages, so the configured stream can fill.
-- Complete retention/deletion, dead-letter replay tooling, production permissions,
-  TLS hosting, alerts, backups, and recovery procedures before external onboarding.
+- Complete production permissions, TLS hosting, alerts, backup automation and
+  restore exercises before external onboarding.
 - Command startup/shutdown and administrative migration paths have less automated
   coverage than collection/processing. Credentialed cloud tests remain opt-in;
   CI now requires disposable PostgreSQL/ClickHouse database tests and the full
@@ -64,3 +62,14 @@ remove only their uniquely named test databases.
 
 The results establish behavior under the tested conditions, not an assurance that
 the application has no possible errors.
+
+## 29 November follow-up
+
+[Pipeline operations and lifecycle](pipeline-operations.md) now implements processed
+source cleanup, bounded dead-letter/event/export retention, durable export/deletion
+jobs, replay suppression, session derivation and ClickHouse migration checkpoints.
+The live verifier now waits for all required events across concurrent batches and
+scopes readback to its test visit. Updated isolated integration tests cover physical
+TTL cleanup, policy outages, alias deletion, mixed-batch redaction, replay protection
+and actual SDK/HTTP suppression. Production deployment and recovery operations
+above remain distinct release work.

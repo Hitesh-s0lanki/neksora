@@ -84,6 +84,14 @@ Implementation update (28 November 2026): the initial collector now publishes to
 
 ## Phase 4 — Backend and analytics dashboard
 
+Implementation update (29 November 2026): `services/backend/` now provides FastAPI
+management APIs, PostgreSQL memberships and roles, tenant-scoped projects/settings,
+and collection-key lifecycle APIs. `apps/dashboard/` provides the Next.js management
+UI with Clerk authentication. See [setup and verification](../services/backend/README.md).
+Live Clerk sign-in verification still requires application keys. Email invitations,
+sensitive-operation audit records, and analytics reports remain separate work;
+the broader unchecked items below retain those requirements.
+
 - [ ] **24. Bootstrap the backend API.** Create `services/backend/` with configuration, authentication integration points, database access, structured errors, pagination, health checks, and API documentation.
   - **Done when:** A documented authenticated endpoint works through the service with consistent errors.
 - [ ] **25. Implement accounts and tenant permissions.** Add login, organizations, memberships, team invitations, roles, and project access checks. Add audit records for sensitive operations.

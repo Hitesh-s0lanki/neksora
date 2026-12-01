@@ -41,7 +41,9 @@ try {
     await writeFile(join(bundle, 'INSTALL.txt'), `neksora ${service} v${version} (${targetOS}/${targetArch})\n\nCopy .env.example to .env and set credentials. From this extracted directory:\n./${service}-admin --env .env --action migrate --migrations databases/${database}/migrations\n./${service}-admin --env .env --action broker-init\n./${service} --env .env\n\nStart ingestion broker-init before worker broker-init. See README.md for guarantees and remaining production work. Never use the example placeholders as real credentials.\n`);
     run('tar', ['-czf', join(output, `neksora-${service}-v${version}-${targetOS}-${targetArch}.tar.gz`), '-C', bundle, '.']);
   }
-  if (targetOS === 'linux' && targetArch === 'amd64') run('npm', ['pack', '--workspace', '@neksora/sdk-web', '--pack-destination', output]);
+  if (targetOS === 'linux' && targetArch === 'amd64') {
+    for (const sdk of ['@neksora/sdk-web','@neksora/sdk-node']) run('npm', ['pack', '--workspace', sdk, '--pack-destination', output]);
+  }
   const hashes = [];
   for (const file of (await readdir(output)).sort()) {
     if (!/\.(tar\.gz|tgz)$/.test(file)) continue;

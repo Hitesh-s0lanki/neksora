@@ -29,16 +29,19 @@ func main() {
 	}
 }
 func run() error {
-	action := flag.String("action", "check-db", "check-db, migrate, provision, revoke, broker-init")
+	action := flag.String("action", "check-db", "check-db, migrate, provision, identity-policy, email-policy, revoke, broker-init, server-key-create, server-key-revoke")
 	env := flag.String("env", "../../.env", "environment file")
 	migrations := flag.String("migrations", "../../databases/postgres/migrations", "migration directory")
 	org := flag.String("organization", "", "existing organization UUID; omitted creates an organization")
 	name := flag.String("name", "", "project name")
 	environment := flag.String("environment", "test", "test or production")
 	origins := flag.String("origins", "", "comma-separated exact website origins")
+	allowEmail := flag.Bool("allow-user-email", false, "permit email on identified profile traits")
 	identified := flag.Bool("allow-identified", false, "permit unverified client identity fields")
 	quota := flag.Int("events-per-minute", 6000, "project event rate limit")
 	project := flag.String("project", "", "project UUID for revoking all its collection keys")
+	keyID := flag.String("key-id", "", "server key UUID for revocation")
+	expiresIn := flag.Duration("expires-in", 90*24*time.Hour, "server credential lifetime (1h to 8760h)")
 	flag.Parse()
 	c, err := config.Load(*env)
 	if err != nil {
@@ -75,6 +78,73 @@ func run() error {
 		return errors.New("database connection failed; verify credentials, TLS, and network access")
 	}
 	switch *action {
+	case "server-key-create":
+		if *project == "" || (*environment != "test" && *environment != "production") || *expiresIn < time.Hour || *expiresIn > 365*24*time.Hour {
+			return errors.New("provide --project, --environment and --expires-in between 1h and 8760h")
+		}
+		label := strings.TrimSpace(*name)
+		if label == "" {
+			label = "Server ingestion"
+		}
+		if len(label) > 128 {
+			return errors.New("key name exceeds 128 bytes")
+		}
+		secret := make([]byte, 32)
+		if _, err = rand.Read(secret); err != nil {
+			return errors.New("key generation failed")
+		}
+		key := "sk_" + hex.EncodeToString(secret)
+		hash := sha256.Sum256([]byte(key))
+		id := uuid()
+		expires := time.Now().UTC().Add(*expiresIn)
+		tag, err := pool.Exec(ctx, `INSERT INTO neksora_ingestion.server_keys(id,project_id,name,key_hash,prefix,expires_at)
+		 SELECT $1,id,$3,$4,$5,$6 FROM neksora_ingestion.projects WHERE id=$2 AND environment=$7 AND enabled`, id, *project, label, hash[:], key[:11], expires, *environment)
+		if err != nil || tag.RowsAffected() != 1 {
+			return errors.New("server key creation failed; verify project scope and migrations")
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"key_id": id, "project_id": *project, "environment": *environment, "write_key": key, "expires_at": expires.Format(time.RFC3339)})
+	case "server-key-revoke":
+		if *project == "" || *keyID == "" {
+			return errors.New("provide --project, --environment and --key-id")
+		}
+		tag, err := pool.Exec(ctx, `UPDATE neksora_ingestion.server_keys k SET revoked_at=now() FROM neksora_ingestion.projects p WHERE k.id=$1 AND k.project_id=p.id AND p.id=$2 AND p.environment=$3 AND k.revoked_at IS NULL`, *keyID, *project, *environment)
+		if err != nil || tag.RowsAffected() != 1 {
+			return errors.New("server key revocation failed or key already revoked")
+		}
+		fmt.Println("Server credential revoked")
+		return nil
+	case "email-policy":
+		explicit := false
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "allow-user-email" {
+				explicit = true
+			}
+		})
+		if *project == "" || !explicit {
+			return errors.New("email-policy requires --project and explicit --allow-user-email=true|false")
+		}
+		tag, err := pool.Exec(ctx, `UPDATE neksora_ingestion.projects SET allow_user_email=$2 WHERE id=$1 AND environment=$3 AND (NOT $2 OR allow_identified)`, *project, *allowEmail, *environment)
+		if err != nil || tag.RowsAffected() != 1 {
+			return errors.New("email policy update failed; identified collection must be enabled first")
+		}
+		fmt.Println("Project profile email policy updated")
+		return nil
+	case "identity-policy":
+		explicit := false
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "allow-identified" {
+				explicit = true
+			}
+		})
+		if *project == "" || !explicit {
+			return errors.New("identity-policy requires --project and explicit --allow-identified=true|false")
+		}
+		tag, err := pool.Exec(ctx, `UPDATE neksora_ingestion.projects SET allow_identified=$2 WHERE id=$1 AND environment=$3`, *project, *identified, *environment)
+		if err != nil || tag.RowsAffected() != 1 {
+			return errors.New("identity policy update failed; provide an existing project UUID")
+		}
+		fmt.Println("Project identity collection policy updated")
+		return nil
 	case "check-db":
 		fmt.Println("PostgreSQL connection successful")
 		return nil

@@ -6,6 +6,7 @@ interface State {
   lastActive: number;
   firstSession: boolean;
 }
+const MAX_DURATION = 24 * 60 * 60_000;
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
 /** Persisted only for consented identified analytics. Anonymous state never leaves memory. */
@@ -23,7 +24,7 @@ export class SessionManager {
         const saved = raw && JSON.parse(raw) as State;
         if (saved && saved.visitor === visitor && uuid.test(saved.session?.id) &&
             Number.isSafeInteger(saved.session.number) && saved.session.number > 0 &&
-            typeof saved.session.started_at === 'string' && typeof saved.session.landing_page === 'string' &&
+            typeof saved.session.started_at === 'string' && Number.isFinite(Date.parse(saved.session.started_at)) && typeof saved.session.landing_page === 'string' &&
             Number.isFinite(saved.lastActive) && typeof saved.firstSession === 'boolean') {
           // Accept another tab's activity, but not timestamps from an invalid future clock.
           if (saved.lastActive <= now) this.state = saved;
@@ -31,7 +32,7 @@ export class SessionManager {
       } catch { this.storageError(); }
     }
     if (this.state && this.state.visitor !== (visitor ?? '')) this.state = undefined;
-    const started = !this.state || now - this.state.lastActive >= this.timeout || now < this.state.lastActive;
+    const started = !this.state || now - this.state.lastActive >= this.timeout || now < this.state.lastActive || now - Date.parse(this.state.session.started_at) >= MAX_DURATION;
     const firstVisit = !!visitor && isNewVisitor && !this.state;
     if (started) {
       const number = (this.state?.session.number ?? 0) + 1;
@@ -63,7 +64,11 @@ export class SessionManager {
   }
 
   active(): SessionContext | undefined {
-    return this.state && Date.now() - this.state.lastActive < this.timeout ? this.current() : undefined;
+    return this.state && Date.now() >= this.state.lastActive && Date.now() - this.state.lastActive < this.timeout && Date.now() - Date.parse(this.state.session.started_at) < MAX_DURATION ? this.current() : undefined;
+  }
+
+  visitorType(): 'new' | 'returning' | undefined {
+    return this.state?.visitor ? (this.state.firstSession ? 'new' : 'returning') : undefined;
   }
 
   clear(removeStorage: boolean): void {

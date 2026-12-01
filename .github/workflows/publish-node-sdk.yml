@@ -1,0 +1,48 @@
+name: Publish Node SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact packages/sdk-node/package.json version to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-node-sdk
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm install --global npm@11
+      - run: npm ci
+      - run: npm run test --workspace @neksora/sdk-node
+      - name: Verify the exact licensed artifact and standalone consumers
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: node scripts/verify-node-package.mjs --publish-check
+      - name: Publish the verified artifact using npm trusted publishing
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          TARBALL="$(node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("packages/sdk-node/package.json")); if(p.version!==process.env.EXPECTED_VERSION)process.exit(1); console.log("dist/releases/npm/neksora-sdk-node-"+p.version+".tgz")')"
+          npm publish "$TARBALL" --access public

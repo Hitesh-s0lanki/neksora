@@ -12,7 +12,7 @@ import (
 
 func environment(t *testing.T) string {
 	t.Helper()
-	for _, key := range []string{"DATABASE_URL", "DATABASE_URL_UNPOOLED", "INGESTION_ADDR", "NATS_URL", "NATS_CREDENTIALS_FILE", "NATS_STREAM", "NATS_SUBJECT", "INGESTION_MAX_EVENTS", "INGESTION_MAX_INFLIGHT", "NATS_REPLICAS", "INGESTION_MAX_BODY_BYTES", "NATS_MAX_BYTES", "INGESTION_REQUEST_TIMEOUT"} {
+	for _, key := range []string{"INGESTION_GEOIP_DB", "INGESTION_TRUSTED_PROXY_CIDRS", "DATABASE_URL", "DATABASE_URL_UNPOOLED", "INGESTION_ADDR", "NATS_URL", "NATS_CREDENTIALS_FILE", "NATS_STREAM", "NATS_SUBJECT", "INGESTION_MAX_EVENTS", "INGESTION_MAX_INFLIGHT", "NATS_REPLICAS", "INGESTION_MAX_BODY_BYTES", "NATS_MAX_BYTES", "INGESTION_REQUEST_TIMEOUT"} {
 		t.Setenv(key, "")
 	}
 	t.Setenv("DATABASE_URL", "postgresql://user:test-only@localhost/example?sslmode=require")
@@ -45,7 +45,7 @@ func TestDefaultsAndEnvironmentPrecedence(t *testing.T) {
 }
 func TestRejectInvalidConfiguration(t *testing.T) {
 	for _, tc := range []struct{ key, value string }{
-		{"DATABASE_URL", ""}, {"INGESTION_MAX_EVENTS", "0"}, {"INGESTION_MAX_EVENTS", "invalid"},
+		{"INGESTION_TRUSTED_PROXY_CIDRS", "0.0.0.0/0"}, {"INGESTION_TRUSTED_PROXY_CIDRS", "bad"}, {"DATABASE_URL", ""}, {"INGESTION_MAX_EVENTS", "0"}, {"INGESTION_MAX_EVENTS", "invalid"},
 		{"INGESTION_MAX_INFLIGHT", "-1"}, {"NATS_REPLICAS", "0"},
 		{"INGESTION_MAX_BODY_BYTES", "1023"}, {"INGESTION_MAX_BODY_BYTES", "524289"},
 		{"NATS_MAX_BYTES", "1024"}, {"INGESTION_REQUEST_TIMEOUT", "invalid"}, {"INGESTION_REQUEST_TIMEOUT", "31s"},

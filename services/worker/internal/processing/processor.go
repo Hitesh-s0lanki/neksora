@@ -73,8 +73,22 @@ func Decode(raw []byte, maxEvents int, now time.Time) (contracts.Envelope, error
 	// Validate against original acceptance time so backlog/replay does not expire
 	// solely because processing happens days after acceptance.
 	batch := contracts.Batch{ProjectKey: "pk_worker", SentAt: e.SentAt, SDK: e.SDK, Events: e.Events}
-	if batch.Validate(e.ReceivedAt, maxEvents) != nil {
+	var validation error
+	switch e.Source {
+	case "", "browser":
+		validation = batch.Validate(e.ReceivedAt, maxEvents)
+	case "server":
+		validation = batch.ValidateServer(e.ReceivedAt, maxEvents)
+	default:
+		return e, errors.New("invalid_collection_source")
+	}
+	if validation != nil {
 		return e, errors.New("invalid_event_contract")
+	}
+	for _, event := range batch.Events {
+		if contracts.ValidateEmailPolicy(event, e.EmailAllowed) != nil {
+			return e, errors.New("invalid_email_policy")
+		}
 	}
 	e.Events = batch.Events
 	return e, nil

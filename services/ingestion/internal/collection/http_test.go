@@ -68,7 +68,10 @@ func TestBatchAcceptance(t *testing.T) {
 		}, "https://shop.example", 400},
 		{"consent disabled", func(b *Batch, _ *fakeStore, _ *fakeBroker) { b.Events[0].Consent.Analytics = false }, "https://shop.example", 400},
 		{"anonymous identity", func(b *Batch, _ *fakeStore, _ *fakeBroker) { b.Events[0].UserID = "customer" }, "https://shop.example", 400},
-		{"identified policy", func(b *Batch, _ *fakeStore, _ *fakeBroker) { b.Events[0].Mode = "identified" }, "https://shop.example", 403},
+		{"identified policy", func(b *Batch, _ *fakeStore, _ *fakeBroker) {
+			b.Events[0].Mode = "identified"
+			b.Events[0].AnonymousID = "00000000-0000-4000-8000-000000000002"
+		}, "https://shop.example", 403},
 		{"nested password", func(b *Batch, _ *fakeStore, _ *fakeBroker) {
 			b.Events[0].Properties["account"] = json.RawMessage(`{"password":"hidden"}`)
 		}, "https://shop.example", 400},
@@ -142,5 +145,67 @@ func TestBodyAndPreflight(t *testing.T) {
 	api.Handler().ServeHTTP(res, req)
 	if res.Code != 503 {
 		t.Fatal("overload not rejected")
+	}
+}
+
+type policyStore struct {
+	fakeStore
+	policyError error
+}
+
+func (s policyStore) Filter(context.Context, Project, []Event) ([]Event, error) {
+	return nil, s.policyError
+}
+func TestSuppressionAndPolicyOutage(t *testing.T) {
+	for _, offline := range []bool{false, true} {
+		store := policyStore{fakeStore: fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, EventsPerMinute: 6000}}}
+		if offline {
+			store.policyError = errors.New("policy offline")
+		}
+		broker := &fakeBroker{}
+		api := &API{Store: store, Broker: broker, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxBody: 524288, MaxEvents: 100, Timeout: time.Second, Slots: make(chan struct{}, 1)}
+		raw, _ := json.Marshal(validBatch(t))
+		request := httptest.NewRequest("POST", "/v1/batch", strings.NewReader(string(raw)))
+		request.Header.Set("Origin", "https://shop.example")
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		api.Handler().ServeHTTP(response, request)
+		expected := 202
+		if offline {
+			expected = 503
+		}
+		if response.Code != expected || len(broker.messages) != 0 {
+			t.Fatalf("policy fail closed/suppression failed: %d %s", response.Code, response.Body)
+		}
+		if !offline && api.Suppressed.Load() != 1 {
+			t.Fatal("suppression not measured")
+		}
+	}
+}
+
+func TestProfileEmailProjectPolicy(t *testing.T) {
+	for _, allowed := range []bool{false, true} {
+		batch := validBatch(t)
+		event := &batch.Events[0]
+		event.Mode = "identified"
+		event.Type = "identify"
+		event.UserID = "account"
+		event.Properties["email"] = json.RawMessage(`"name@example.com"`)
+		store := fakeStore{project: Project{ID: "project", OrganizationID: "org", Environment: "test", Origins: []string{"https://shop.example"}, AllowIdentified: true, AllowEmail: allowed, EventsPerMinute: 6000}}
+		broker := &fakeBroker{}
+		api := &API{Store: store, Broker: broker, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxBody: 524288, MaxEvents: 100, Timeout: time.Second, Slots: make(chan struct{}, 1)}
+		raw, _ := json.Marshal(batch)
+		req := httptest.NewRequest("POST", "/v1/batch", strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "https://shop.example")
+		res := httptest.NewRecorder()
+		api.Handler().ServeHTTP(res, req)
+		if allowed {
+			if res.Code != 202 || len(broker.messages) != 1 || !broker.messages[0].EmailAllowed {
+				t.Fatalf("enabled policy rejected: %d %s", res.Code, res.Body.String())
+			}
+		} else if res.Code != 403 || len(broker.messages) != 0 {
+			t.Fatal("disabled email reached broker")
+		}
 	}
 }

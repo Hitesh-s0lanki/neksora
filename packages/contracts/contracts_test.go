@@ -58,6 +58,9 @@ func TestValidationBoundaries(t *testing.T) {
 		{"case-insensitive duplicate UUID", func(b *Batch) { e := b.Events[0]; e.ID = strings.ToUpper(e.ID); b.Events = append(b.Events, e) }, false},
 		{"anonymous identify operation", func(b *Batch) { b.Events[0].Type = "identify" }, false},
 		{"identified event", func(b *Batch) { b.Events[0].Mode = "identified"; b.Events[0].UserID = "user-1" }, true},
+		{"identified without identity", func(b *Batch) { b.Events[0].Mode = "identified" }, false},
+		{"invalid visitor ID", func(b *Batch) { b.Events[0].Mode = "identified"; b.Events[0].AnonymousID = "not-a-uuid" }, false},
+		{"blank user ID", func(b *Batch) { b.Events[0].Mode = "identified"; b.Events[0].UserID = "   " }, false},
 		{"missing properties", func(b *Batch) { b.Events[0].Properties = nil }, false},
 		{"oversized value", func(b *Batch) {
 			b.Events[0].Properties["value"] = json.RawMessage(`"` + strings.Repeat("x", 16384) + `"`)
@@ -81,5 +84,48 @@ func TestValidationBoundaries(t *testing.T) {
 				t.Fatalf("valid=%v err=%v", tc.valid, err)
 			}
 		})
+	}
+}
+
+func TestAnalyticsContextValidation(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		key, raw string
+		valid    bool
+	}{
+		{"timezone", `"Asia/Kolkata"`, true}, {"timezone", `"UTC"`, true}, {"timezone", `"Made/Up"`, false}, {"timezone", `null`, false},
+		{"timezone_offset_minutes", `330`, true}, {"timezone_offset_minutes", `-840`, true}, {"timezone_offset_minutes", `841`, false}, {"timezone_offset_minutes", `1.5`, false}, {"timezone_offset_minutes", `null`, false},
+		{"session", `{"id":"00000000-0000-4000-8000-000000000001","number":1,"started_at":"` + now.Format(time.RFC3339Nano) + `","landing_page":"https://shop.example"}`, true},
+		{"session", `{"id":"invalid","number":1}`, false}, {"session", `null`, false},
+		{"device", `{"browser":"Chrome","os":"Android","type":"tablet","viewport_width":800,"viewport_height":600,"pixel_ratio":2}`, true},
+		{"device", `{"browser":"Chrome","os":"Android","type":"fridge"}`, false},
+		{"device", `{"browser":"Chrome","os":"Android","type":"mobile","viewport_width":-1}`, false},
+		{"geo", `{"status":"resolved","source":"ip_database","country_code":"IN","city":"Mumbai"}`, true},
+		{"geo", `{"status":"resolved","source":"none"}`, false},
+		{"visitor_type", `"returning"`, false},
+	} {
+		t.Run(tc.key+"="+tc.raw, func(t *testing.T) {
+			b := fixture(now)
+			b.Events[0].Context[tc.key] = json.RawMessage(tc.raw)
+			if err := b.Validate(now, 100); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v err=%v", tc.valid, err)
+			}
+		})
+	}
+}
+
+func TestServerEventContract(t *testing.T) {
+	now := time.Now().UTC()
+	b := fixture(now)
+	b.Events[0].Context = map[string]json.RawMessage{"source": json.RawMessage(`"server"`)}
+	if err := b.Validate(now, 100); err == nil {
+		t.Fatal("browser contract accepted server provenance")
+	}
+	if err := b.ValidateServer(now, 100); err != nil {
+		t.Fatal("pageless server event rejected", err)
+	}
+	b.Events[0].Context["page"] = json.RawMessage(`{"url":"file:///private"}`)
+	if err := b.ValidateServer(now, 100); err == nil {
+		t.Fatal("optional invalid page accepted")
 	}
 }

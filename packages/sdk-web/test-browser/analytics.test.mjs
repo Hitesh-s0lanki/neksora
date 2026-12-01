@@ -93,7 +93,7 @@ test('local script captures analytics by default and respects opt-out in a real 
   await page.click('#revoke');
   await page.click('#track');
   await page.evaluate(() => window.neksora('flush'));
-  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  assert.equal(await page.evaluate(() => localStorage.length), 1); // Non-identifying denial marker remains.
   assert.equal(batches.length, before);
   assert.deepEqual(errors, []);
 });

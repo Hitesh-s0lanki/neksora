@@ -1,0 +1,170 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@clerk/ui/themes/shadcn.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+}
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #292932;
+  --card: #ffffff;
+  --card-foreground: #292932;
+  --popover: #ffffff;
+  --popover-foreground: #292932;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #3f3f49;
+  --muted: #f7f7f8;
+  --muted-foreground: #626270;
+  --accent: #eeedff;
+  --accent-foreground: #4338ca;
+  --destructive: #b42318;
+  --border: #e5e5e9;
+  --input: #d8d8df;
+  --ring: #4f46e5;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply m-0 bg-background font-sans text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: #dddafe;
+    color: #312e81;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer components {
+  .field {
+    @apply grid min-w-0 gap-2;
+  }
+  .hint {
+    @apply text-xs leading-relaxed text-muted-foreground;
+  }
+  .content-width {
+    @apply mx-auto w-full max-w-[1600px];
+  }
+  .nav-item {
+    @apply flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 py-2 text-start text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground;
+  }
+  .nav-item[aria-current="page"] {
+    background: #e9e9ed;
+    color: var(--foreground);
+  }
+}
+
+[data-slot="dialog-content"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[data-slot="select-item"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-slot="button"] {
+  min-height: 2.5rem;
+}
+[data-slot="badge"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  input,
+  textarea,
+  [data-slot="select-trigger"] {
+    font-size: 16px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Workspace typography follows the clear, neutral dashboard reference. */
+.app-ui {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.app-ui [data-slot="input"],
+.app-ui [data-slot="select-trigger"] {
+  min-height: 2.5rem;
+}
+.app-ui [data-slot="button"][data-variant="default"] {
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 1px 2px #18181b1a;
+}
+.project-list > * + * {
+  border-top: 1px solid var(--border);
+}

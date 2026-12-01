@@ -18,7 +18,7 @@ The `Checks` workflow runs on branch pushes, pull requests, merge queues, manual
 
 To enforce checks before merging, configure a GitHub ruleset or branch protection for `main`: require pull requests, require the `CI` status check, and require branches to be up to date (or use a merge queue). Adding a workflow alone does not enable branch protection. Select `CI` after the workflow has run at least once. Keep this check name stable when extending the workflow.
 
-`npm run ingestion:check` runs Go vet and race-enabled ingestion tests. Normal Go tests use an isolated embedded JetStream broker and do not require Docker or database credentials. See [ingestion setup](services/ingestion/README.md) for the opt-in PostgreSQL integration test, migrations, and service commands. The aggregate `CI` job also requires ingestion checks to pass. `npm run worker:check` also checks shared Go contracts, worker configuration, processing order, and broker retry/dead-letter integration. The aggregate `CI` job requires worker checks. ClickHouse cloud integration tests are opt-in and use an isolated disposable database; see [worker setup](services/worker/README.md). Dashboards and other planned services have no implementation or checks yet.
+`npm run ingestion:check` runs Go vet and race-enabled ingestion tests. Normal Go tests use an isolated embedded JetStream broker and do not require Docker or database credentials. See [ingestion setup](services/ingestion/README.md) for the opt-in PostgreSQL integration test, migrations, and service commands. The aggregate `CI` job also requires ingestion checks to pass. `npm run worker:check` also checks shared Go contracts, worker configuration, processing order, and broker retry/dead-letter integration. The aggregate `CI` job requires worker checks. ClickHouse cloud integration tests are opt-in and use an isolated disposable database; see [worker setup](services/worker/README.md). The Next.js management dashboard and FastAPI access-control backend have separate checks; see the commands below.
 
 `npm run test:integration` is required in CI and can be run locally with Docker,
 OpenSSL, Go, and Chromium. It uses separate disposable PostgreSQL/NATS/ClickHouse
@@ -31,3 +31,14 @@ validate the versioned release archives. See [release process](docs/releases/REA
 for the merge gate, immutable tags, platform packages, checksums, and publishing.
 Only the final release publishing job has write permission; normal CI never
 publishes or deploys code.
+
+## Dashboard and FastAPI backend
+
+Use Python 3.12+ and uv alongside Node.js. Run `uv sync --directory services/backend --locked`
+first. `npm run dashboard:check` checks frontend types, `npm run dashboard:build`
+creates the Next.js production build, and `npm run backend:check` runs token-verification
+tests (database tests skip without a test URL). `npm run check` includes frontend type
+checks and backend tests. `npm run backend:test:integration` additionally creates a
+disposable PostgreSQL container and runs the full access-control suite. CI requires
+both the dashboard build and full backend database tests. See [configuration and API
+reference](services/backend/README.md).

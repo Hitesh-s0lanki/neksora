@@ -3,8 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +16,8 @@ import (
 )
 
 type Config struct {
+	GeoIPDB                                   string
+	TrustedProxies                            []netip.Prefix
 	DatabaseURL, MigrationURL, Addr           string
 	NATSURL, NATSCredentials, Stream, Subject string
 	MaxBody                                   int64
@@ -31,6 +36,19 @@ func Load(path string) (Config, error) {
 		return c, errors.New("DATABASE_URL is required")
 	}
 	c.MigrationURL = value("DATABASE_URL_UNPOOLED", c.DatabaseURL)
+	c.GeoIPDB = os.Getenv("INGESTION_GEOIP_DB")
+	if c.GeoIPDB != "" && !filepath.IsAbs(c.GeoIPDB) {
+		c.GeoIPDB = filepath.Join(filepath.Dir(path), c.GeoIPDB)
+	}
+	if raw := os.Getenv("INGESTION_TRUSTED_PROXY_CIDRS"); raw != "" {
+		for _, item := range strings.Split(raw, ",") {
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(item))
+			if err != nil || prefix.Bits() == 0 {
+				return c, errors.New("INGESTION_TRUSTED_PROXY_CIDRS requires explicit proxy CIDRs, not a default route")
+			}
+			c.TrustedProxies = append(c.TrustedProxies, prefix.Masked())
+		}
+	}
 	c.Addr = value("INGESTION_ADDR", "127.0.0.1:8080")
 	c.NATSURL = value("NATS_URL", "nats://127.0.0.1:4222")
 	c.NATSCredentials = os.Getenv("NATS_CREDENTIALS_FILE")

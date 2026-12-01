@@ -4,10 +4,10 @@
 
 **Product:** neksora. — Next-generation customer intelligence  
 
-**Status:** Planned; SDK identify/group operations do not implement a production identity graph.  
+**Status:** Tracking foundation implemented in source; verified multi-identifier graph and broader Customer 360 remain planned.
 **Delivery stage:** Customer intelligence.  
 **Roadmap tasks:** 35–36, 42.  
-**Last updated:** 27 November 2026.
+**Last updated:** 1 December 2026.
 
 ## Purpose and scope
 
@@ -36,14 +36,21 @@ Example: A visitor discovers a store through Google Ads, browses on mobile, sign
 
 Dependencies refer to needed capabilities, not completion of every linked specification. Governance applies throughout. Source integrations can precede segmentation; audience destinations require eligible segment membership.
 
+## Tracking foundation delivered
+
+See the [implementation and delivery plan](../../implementation.md). The foundation includes tenant-scoped internal customer UUIDs, browser/account identity, conservative conflict handling, optional governed profile email, retained event filtering by customer, and deletion/replay protection. The unchecked product requirements above describe the complete capability, not a claim that all CRM identities, merges, summaries or profile management are implemented.
+
+Browser-supplied account IDs are analytics references, not verified authorization for profile merges. Multiple devices using the same host-authenticated account ID resolve consistently; linking different CRM/account identifiers requires a future authenticated mapping workflow.
+
 ## Implementation locations
 
-- `services/backend/internal/identity/ (planned)`
-- `services/backend/internal/customers/ (planned)`
-- `services/worker/internal/profiles/ (planned)`
-- `databases/postgres/migrations/ (planned)`
+- `packages/contracts/identity.go`
+- `services/backend/neksora_backend/identity.py` and `analytics.py`
+- `services/worker/internal/lifecycle/identity.go`
+- `databases/postgres/migrations/007_customer_identity.sql`
+- `databases/clickhouse/migrations/005_customer_identity.sql`
 
-Planned paths are proposed locations, not existing code. Keep business capabilities as backend/worker modules until separate deployments are justified.
+The paths above contain the delivered foundation. Keep business capabilities as backend/worker modules until separate deployments are justified.
 
 ## Implementation sequence
 

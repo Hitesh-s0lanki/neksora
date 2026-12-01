@@ -52,7 +52,8 @@ The local broker is a development single-node configuration, not production HA.
 `events_raw` table, and the deduplicated `events` view. The initial migration uses
 idempotent DDL. ClickHouse DDL is not transactional; a failed run can be rerun.
 Add a new migration for future schema changes rather than editing applied SQL.
-This initial runner does not yet maintain a checksum/version ledger.
+The runner records full-file checksums and per-statement checkpoints under a
+PostgreSQL advisory transaction lock; changed applied files are rejected.
 
 Use the **`events` view for analytics**, filtering by authorized organization and
 project. It reads `events_raw FINAL`, so duplicate project/event IDs count once
@@ -101,18 +102,17 @@ safe processing state and project/event counts, never payloads or credentials.
 
 ## Retention and remaining scope
 
-The source stream keeps its existing **limits retention**: acknowledging messages
-advances consumer state but does not delete retained messages. The 1 GiB source
-and 256 MiB dead-letter defaults eventually fill; both reject new messages rather
-than evict accepted data. Establish a monitored, processed-message cleanup policy
-before sustained production traffic. Do not purge pending or unprocessed data.
-No automatic ClickHouse TTL is set until the event-retention requirement is known.
+The source stream uses limits retention, with automatic cleanup of the contiguous
+acknowledged prefix every five seconds. Unprocessed messages remain protected.
+Dead letters expire after 30 days; events have a 90-day TTL and immediate logical
+expiry. Export artifacts expire after seven days. Privileged lifecycle jobs and
+guarded replay consult permanent suppression markers before writing deleted data.
 
-Dead-letter inspection/replay tooling, governed retention/deletion, enrichment,
-server-side session derivation, metrics export, load benchmarks, and production
-deployment remain future work. Replay must preserve event IDs and honor deletion
-rules. The worker currently stores client identity as an unverified assertion;
-it does not authorize identity merges or customer profile changes.
+The `sessions` view derives session metrics from deduplicated retained events;
+ingestion GeoIP enrichment and SDK dimensions are preserved. Inspection/replay,
+export/deletion and migration tracking are implemented. Metrics export, load
+benchmarks and production deployment remain release work. Client identity is an
+unverified analytics assertion and does not authorize customer profile changes.
 
 ## Tests
 
@@ -140,3 +140,12 @@ an additional certificate authority; TLS verification is never disabled.
 References: [ClickHouse Go client](https://clickhouse.com/docs/integrations/go),
 [ReplacingMergeTree](https://clickhouse.com/docs/engines/table-engines/mergetree-family/replacingmergetree),
 and [JetStream pull consumers](https://examples.nats.io/examples/jetstream/pull-consumer/go).
+
+## Lifecycle and operations
+
+See [pipeline operations](../../docs/pipeline-operations.md) for source cleanup,
+30-day dead letters, 90-day event TTL, private seven-day exports, durable deletion
+jobs, guarded replay, session processing, migration checksums and recovery rules.
+The worker now requires PostgreSQL `DATABASE_URL` for suppression/job policy and
+`WORKER_EXPORT_DIR` for a shared private export directory. Run ingestion migrations,
+worker migrations and `worker:broker-init` before starting the updated services.

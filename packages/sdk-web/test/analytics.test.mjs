@@ -298,7 +298,7 @@ test('excluded routes, revoked consent and ignored DOM cannot emit automatic or 
   const last = events().at(-1);
   assert.ok(!JSON.stringify(last).includes('/private/'));
   client.setConsent(false);
-  assert.equal(win.localStorage.length, 0);
+  assert.equal(win.localStorage.length, 1); // Non-identifying denial marker.
   win.history.pushState({}, '', '/after?q=sensitive');
   client.page(); client.track('blocked');
   await client.flush();
@@ -391,19 +391,20 @@ test('automatic lifecycle and interaction events keep stable IDs and session met
   assert.equal(requests[0].events[1].event_id, requests[1].events[1].event_id);
 });
 
-test('remote identity removal stops collection until consent is reapplied', async (t) => {
+test('remote logout clears identity but preserves collection permission', async (t) => {
   const { client, win, events } = fixture(t, { mode: 'identified' });
+  client.identify('account-A');
   await client.flush();
-  const before = events().length;
+  const before = events().at(-1);
   const key = Array.from({ length: win.localStorage.length }, (_, i) => win.localStorage.key(i)).find((key) => key.endsWith(':visitor'));
   win.localStorage.removeItem(key);
-  win.dispatchEvent(new win.StorageEvent('storage', { key, oldValue: 'previous', newValue: null }));
-  client.track('blocked-after-remote-withdrawal');
+  win.localStorage.removeItem(key + ':account');
+  win.dispatchEvent(new win.StorageEvent('storage', { key, oldValue: before.anonymous_id, newValue: null }));
+  client.track('after-remote-logout');
   await client.flush();
-  assert.equal(events().length, before);
-  client.setConsent(true);
-  await client.flush();
-  assert.ok(events().length > before);
+  assert.equal(events().at(-1).name, 'after-remote-logout');
+  assert.equal(events().at(-1).user_id, undefined);
+  assert.notEqual(events().at(-1).anonymous_id, before.anonymous_id);
 });
 
 test('JS configuration rejects invalid collectors before patching browser navigation', (t) => {
@@ -432,4 +433,40 @@ test('engagement does not create an unidentified session before the first explic
   await client.flush();
   assert.equal(events().at(-1).name, 'user_engagement');
   assert.equal(events().at(-1).context.session.id, events()[0].context.session.id);
+});
+
+test('timezone is attached to every event and can be disabled without changing timestamps', async (t) => {
+  const { client, events } = fixture(t);
+  client.track('timezone_probe');
+  await client.flush();
+  for (const event of events()) {
+    assert.equal(event.context.timezone, new Intl.DateTimeFormat().resolvedOptions().timeZone);
+    assert.equal(event.context.timezone_offset_minutes, -new Date().getTimezoneOffset());
+    assert.ok(event.timestamp.endsWith('Z'));
+  }
+  const disabled = fixture(t, { collectTimezone: false });
+  await disabled.client.flush();
+  assert.equal(disabled.events()[0].context.timezone, undefined);
+  assert.equal(disabled.events()[0].context.timezone_offset_minutes, undefined);
+});
+
+test('device context distinguishes Android tablets and iPad desktop agents and reports versions', async (t) => {
+  const { win, client, events } = fixture(t, { collectDeviceInfo: true, autoPageviews: false });
+  Object.defineProperty(win.navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36' });
+  client.track('android_tablet');
+  await client.flush();
+  assert.equal(events().at(-1).context.device.type, 'tablet');
+  assert.equal(events().at(-1).context.device.os_version, '14');
+  assert.equal(events().at(-1).context.device.browser_version, '130.0.0.0');
+  Object.defineProperty(win.navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15' });
+  Object.defineProperty(win.navigator, 'maxTouchPoints', { value: 5 });
+  client.track('ipad_desktop_agent');
+  await client.flush();
+  const device = events().at(-1).context.device;
+  assert.equal(device.type, 'tablet');
+  assert.equal(device.os, 'iOS');
+  assert.equal(device.browser, 'Safari');
+  assert.equal(device.os_version, undefined, 'Desktop-style iPad UA does not expose its iOS version');
+  assert.equal(device.touch, true);
+  assert.ok(device.pixel_ratio > 0);
 });

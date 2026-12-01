@@ -206,3 +206,36 @@ func TestEnvelopeValidation(t *testing.T) {
 		t.Fatal("trailing JSON accepted")
 	}
 }
+
+func TestServerProvenance(t *testing.T) {
+	envelope := testutil.Envelope()
+	envelope.Source = "server"
+	envelope.Events[0].Context = map[string]json.RawMessage{"source": json.RawMessage(`"server"`)}
+	raw, _ := json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err != nil {
+		t.Fatal("server event rejected", err)
+	}
+	envelope.Source = ""
+	raw, _ = json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err == nil {
+		t.Fatal("untrusted envelope claimed server provenance")
+	}
+}
+
+func TestDecodeRequiresTrustedEmailPermission(t *testing.T) {
+	envelope := testutil.Envelope()
+	event := &envelope.Events[0]
+	event.Mode = "identified"
+	event.Type = "identify"
+	event.UserID = "account"
+	event.Properties["email"] = json.RawMessage(`"name@example.com"`)
+	raw, _ := json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err == nil {
+		t.Fatal("email accepted without trusted policy")
+	}
+	envelope.EmailAllowed = true
+	raw, _ = json.Marshal(envelope)
+	if _, err := Decode(raw, 100, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}

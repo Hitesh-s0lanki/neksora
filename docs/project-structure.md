@@ -263,3 +263,12 @@ When demand and operational needs justify independent deployments, extract:
 | Replay processing | Large payloads, separate storage, sampling, and retention |
 
 These are later architectural options, not required initial services. The immediate next foundation component is production ingestion with durable event acceptance, followed by processing and storage.
+
+## Backend implementation update — 29 November 2026
+
+The management backend is now Python FastAPI in `services/backend/`, replacing the
+previously proposed Go backend for this boundary. `apps/dashboard/` uses Next.js
+and Clerk for authentication. PostgreSQL owns application tenant memberships and
+roles; the backend shares collector project settings and hashed collection keys.
+Clerk Organizations are not required. The Go ingestion and worker boundaries stay
+in place. See [backend setup](../services/backend/README.md).

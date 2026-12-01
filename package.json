@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "worker:start": "go -C services/worker run ./cmd/worker",
@@ -21,17 +22,28 @@
     "prepare": "node scripts/install-hooks.mjs",
     "hooks:install": "node scripts/install-hooks.mjs",
     "check:syntax": "node scripts/check-syntax.mjs",
-    "check": "npm run check:syntax && npm run typecheck && npm test && npm run test:browser && npm run ingestion:check && npm run worker:check",
-    "build": "npm run build --workspace @neksora/sdk-web",
-    "typecheck": "npm run typecheck --workspace @neksora/sdk-web",
-    "test": "npm run test --workspace @neksora/sdk-web",
+    "check": "npm run check:syntax && npm run typecheck && npm test && npm run test:browser && npm run ingestion:check && npm run worker:check && npm run dashboard:check && npm run backend:check",
+    "build": "npm run build --workspace @neksora/sdk-web && npm run build --workspace @neksora/sdk-node",
+    "typecheck": "npm run typecheck --workspace @neksora/sdk-web && npm run typecheck --workspace @neksora/sdk-node",
+    "test": "npm run test --workspace @neksora/sdk-web && npm run test --workspace @neksora/sdk-node",
     "demo": "node examples/website-tracking/server.mjs",
     "demo:memory": "npm run build && SDK_DEMO_MODE=memory node examples/website-tracking/server.mjs",
     "test:live": "SDK_LIVE_TEST=1 node --test packages/sdk-web/test-browser/live-pipeline.test.mjs",
     "test:live:running": "SDK_LIVE_TEST=1 SDK_LIVE_ORIGIN=http://127.0.0.1:3000 node --test packages/sdk-web/test-browser/live-pipeline.test.mjs",
     "test:browser": "npm run build && node --test packages/sdk-web/test-browser/*.test.mjs",
     "test:integration": "npm run build && node scripts/integration.mjs",
-    "release:build": "npm run build && node scripts/package-release.mjs"
+    "release:build": "npm run build && node scripts/package-release.mjs",
+    "dashboard:dev": "npm run dev --workspace @neksora/dashboard",
+    "dashboard:build": "npm run build --workspace @neksora/dashboard",
+    "dashboard:check": "npm run typecheck --workspace @neksora/dashboard",
+    "backend:dev": "uv run --directory services/backend --env-file .env uvicorn neksora_backend.main:app --reload --host 127.0.0.1 --port 8000",
+    "backend:check": "uv run --directory services/backend pytest",
+    "backend:marketing": "uv run --directory services/backend --env-file .env python -m neksora_backend.marketing.scheduler",
+    "backend:marketing:once": "uv run --directory services/backend --env-file .env python -m neksora_backend.marketing.scheduler --once",
+    "geoip:install": "node scripts/install-geoip.mjs",
+    "backend:test:integration": "node scripts/backend-integration.mjs",
+    "dashboard:test": "node --test scripts/dashboard-analytics.test.mjs",
+    "sdk-node:check": "npm run test --workspace @neksora/sdk-node && node scripts/verify-node-package.mjs"
   },
   "engines": {
     "node": ">=22"

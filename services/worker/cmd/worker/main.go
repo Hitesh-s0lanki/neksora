@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/neksora/neksora/services/worker/internal/config"
+	"github.com/neksora/neksora/services/worker/internal/lifecycle"
 	"github.com/neksora/neksora/services/worker/internal/processing"
 	"github.com/neksora/neksora/services/worker/internal/queue"
 	"github.com/neksora/neksora/services/worker/internal/storage"
@@ -51,7 +52,19 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	p := &processing.Processor{Writer: db, DLQ: broker, Log: log, MaxAttempts: c.MaxAttempts, MaxEvents: c.MaxEvents, RetryDelay: c.RetryDelay}
+	pool, err := lifecycle.OpenPool(startup, c.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	policy := &lifecycle.Service{Pool: pool, Storage: db, Broker: broker, ExportDir: c.ExportDir}
+	if err = policy.Ready(startup); err != nil {
+		return err
+	}
+	maintenanceDone := make(chan struct{})
+	go func() { defer close(maintenanceDone); policy.Run(ctx, log) }()
+	defer func() { stop(); <-maintenanceDone }()
+	p := &processing.Processor{Writer: policy, DLQ: policy, Log: log, MaxAttempts: c.MaxAttempts, MaxEvents: c.MaxEvents, RetryDelay: c.RetryDelay}
 	log.Info("worker ready", "consumer", c.Consumer, "concurrency", c.Concurrency)
 	if broker.Run(ctx, consumer, p, log) != nil {
 		return errors.New("worker processing stopped unexpectedly")

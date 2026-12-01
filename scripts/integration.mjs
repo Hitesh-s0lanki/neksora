@@ -21,9 +21,12 @@ const env = { ...process.env,
   SDK_DEMO_MODE: 'live', SDK_DEMO_PORT: '13000', SDK_DEMO_INGESTION_URL: 'http://127.0.0.1:18081/v1/batch',
   SDK_DEMO_CLICKHOUSE_HTTP_URL: 'https://localhost:18443/',
   SDK_LIVE_TEST: '1', SDK_LIVE_ORIGIN: 'http://127.0.0.1:13000', SDK_TEST_LOCAL_TRACKER: '1',
-  INGESTION_DATABASE_TEST: '1', WORKER_CLICKHOUSE_TEST: '1',
+  INGESTION_DATABASE_TEST: '1', WORKER_CLICKHOUSE_TEST: '1', WORKER_LIFECYCLE_TEST: '1',
+  WORKER_EXPORT_DIR: join(scratch, 'exports'),
   NEKSORA_TEST_PROJECT_KEY: '', NEKSORA_TEST_PROJECT_ID: '',
   INGESTION_MAX_EVENTS: '100', INGESTION_MAX_BODY_BYTES: '524288', INGESTION_MAX_INFLIGHT: '64', INGESTION_REQUEST_TIMEOUT: '10s',
+  INGESTION_GEOIP_DB: '', INGESTION_TRUSTED_PROXY_CIDRS: '',
+  SDK_DEMO_PRIVACY_MODE: 'identified', SDK_DEMO_SCRIPT_URL: '/tracker.js',
 };
 const compose = ['compose', '-p', project, '-f', 'infra/compose/integration.yml'];
 const children = [];
@@ -66,11 +69,13 @@ try {
   admin('worker', 'migrate');
   admin('ingestion', 'broker-init');
   admin('worker', 'broker-init');
-  const provisioned = JSON.parse(admin('ingestion', 'provision', ['--name', 'CI storefront', '--environment', 'test', '--origins', 'http://127.0.0.1:13000'], true));
+  const provisioned = JSON.parse(admin('ingestion', 'provision', ['--name', 'CI storefront', '--environment', 'test', '--origins', 'http://127.0.0.1:13000', '--allow-identified=true'], true));
   env.NEKSORA_TEST_PROJECT_KEY = provisioned.project_key;
   env.NEKSORA_TEST_PROJECT_ID = provisioned.project_id;
+  env.NEKSORA_TEST_ORGANIZATION_ID = provisioned.organization_id;
+  env.NEKSORA_INTEGRATION_ENV_FILE = envFile;
   run('go', ['-C', 'services/ingestion', 'test', '-race', './internal/collection', '-run', 'TestPostgresIntegration', '-count=1', '-v']);
-  run('go', ['-C', 'services/worker', 'test', '-race', './internal/storage', './internal/queue', '-run', 'TestClickHouseIntegration|TestBrokerClickHouseIntegration', '-count=1', '-v']);
+  run('go', ['-C', 'services/worker', 'test', '-race', './internal/storage', './internal/queue', './internal/lifecycle', '-run', 'TestClickHouseIntegration|TestAnalyticsDimensionsIntegration|TestBrokerClickHouseIntegration|TestLifecycleIntegration|TestCustomerIdentityIntegration', '-count=1', '-v']);
   const ingestionBinary = join(scratch, 'ingestion');
   const workerBinary = join(scratch, 'worker');
   run('go', ['-C', 'services/ingestion', 'build', '-o', ingestionBinary, './cmd/server']);
@@ -81,8 +86,11 @@ try {
   const demo = start('storefront', process.execPath, ['examples/website-tracking/server.mjs']);
   await ready('http://127.0.0.1:13000/', demo);
   run(process.execPath, ['--test', 'packages/sdk-web/test-browser/live-pipeline.test.mjs']);
+  run(process.execPath, ['scripts/test-lifecycle-pipeline.mjs']);
+  run(process.execPath, ['scripts/test-node-pipeline.mjs']);
   console.log('Isolated PostgreSQL + verified-TLS ClickHouse + JetStream + browser pipeline passed.');
 } catch (error) {
+  await new Promise((resolve) => setImmediate(resolve));
   console.error(logs.join('').slice(-20_000));
   if (dockerStarted) run('docker', [...compose, 'logs', '--tail', '80']);
   throw error;
