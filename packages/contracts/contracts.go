@@ -39,15 +39,15 @@ type Batch struct {
 
 // Envelope contains server-resolved scope. A public collection key is never forwarded.
 type Envelope struct {
-	Source         string    `json:"source,omitempty"`
-	EmailAllowed   bool      `json:"email_allowed,omitempty"`
-	Version        int       `json:"version"`
-	ProjectID      string    `json:"project_id"`
-	Environment    string    `json:"environment"`
-	ReceivedAt     time.Time `json:"received_at"`
-	SentAt         time.Time `json:"sent_at"`
-	SDK            SDK       `json:"sdk"`
-	Events         []Event   `json:"events"`
+	Source       string    `json:"source,omitempty"`
+	EmailAllowed bool      `json:"email_allowed,omitempty"`
+	Version      int       `json:"version"`
+	ProjectID    string    `json:"project_id"`
+	Environment  string    `json:"environment"`
+	ReceivedAt   time.Time `json:"received_at"`
+	SentAt       time.Time `json:"sent_at"`
+	SDK          SDK       `json:"sdk"`
+	Events       []Event   `json:"events"`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

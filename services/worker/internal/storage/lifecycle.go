@@ -88,11 +88,11 @@ func (s *ClickHouse) Export(ctx context.Context, project, environment, kind, val
 		// Ordinary exports do not spread profile email into event downloads.
 		contracts.RedactEmailProperties(event.Properties)
 		row := struct {
-			ProjectID      string          `json:"project_id"`
-			Environment    string          `json:"environment"`
-			ReceivedAt     time.Time       `json:"received_at"`
-			SDK            contracts.SDK   `json:"sdk"`
-			Event          contracts.Event `json:"event"`
+			ProjectID   string          `json:"project_id"`
+			Environment string          `json:"environment"`
+			ReceivedAt  time.Time       `json:"received_at"`
+			SDK         contracts.SDK   `json:"sdk"`
+			Event       contracts.Event `json:"event"`
 		}{project, environment, received, sdk, event}
 		raw, e := json.Marshal(row)
 		if e != nil {
