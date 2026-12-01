@@ -441,7 +441,8 @@ test('timezone is attached to every event and can be disabled without changing t
   await client.flush();
   for (const event of events()) {
     assert.equal(event.context.timezone, new Intl.DateTimeFormat().resolvedOptions().timeZone);
-    assert.equal(event.context.timezone_offset_minutes, -new Date().getTimezoneOffset());
+    // JSON serialization normalizes UTC's negative zero to zero.
+    assert.equal(event.context.timezone_offset_minutes, -new Date().getTimezoneOffset() || 0);
     assert.ok(event.timestamp.endsWith('Z'));
   }
   const disabled = fixture(t, { collectTimezone: false });
