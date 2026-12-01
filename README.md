@@ -156,3 +156,5 @@ The package has not been published to npm.
 
 For separate Render deployments using GitHub Container Registry images, see the
 [Render deployment guide](docs/render-deployment.md).
+For ingestion, worker and backend together on one Render application instance,
+see the [prototype deployment steps](docs/render-prototype.md).
