@@ -1,5 +1,9 @@
 # Deploy separate service images on Render
 
+For a prototype running ingestion, worker and backend on **one** Render instance,
+use the [combined prototype deployment](render-prototype.md) instead. The guide
+below retains the independent-service topology.
+
 The application has four independently built images. Build context is always the
 repository root (the Go services depend on `packages/contracts`, and the dashboard
 uses the root npm lockfile).
