@@ -136,6 +136,9 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
         return route.fulfill({ json: { reports } });
       }
       if (request.method() === "POST" && url.pathname.endsWith("/keys")) {
+        if (url.pathname.includes("/project-created/")) {
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
         if (failKeyCreation) {
           failKeyCreation = false;
           return route.fulfill({
@@ -844,6 +847,8 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
     );
     await page.goto(`http://127.0.0.1:${server.address().port}/?shell=1`);
     await page.getByRole("heading", { name: "Pageviews over time" }).waitFor();
+    await page.getByRole("button", { name: "Install & verify", exact: true }).click();
+    await page.getByLabel("Collection key", { exact: true }).waitFor();
     await page.locator("header").getByRole("button", { name: "Project", exact: true }).click();
     await page.getByRole("menuitem", { name: "Create project", exact: true }).click();
     await page.getByLabel("Project name", { exact: true }).fill("New installation");

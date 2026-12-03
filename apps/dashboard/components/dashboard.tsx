@@ -510,8 +510,6 @@ export function Dashboard() {
             onSave={(body) =>
               run(async () => {
                 const created = await api<Project>(base, "POST", body);
-                setProjects((old) => [...old, created]);
-                setProjectId(created.id);
                 try {
                   const collectionKey = await api<CollectionKey>(`${base}/${created.id}/keys`, "POST", {
                     name: "Website installation",
@@ -522,6 +520,8 @@ export function Dashboard() {
                 } catch (err) {
                   setError(`Project created, but its installation key could not be generated. ${err instanceof Error ? err.message : "Try again from Install & verify."}`);
                 }
+                setProjects((old) => [...old, created]);
+                setProjectId(created.id);
                 setProjectOpen(false);
                 setSection("analytics");
                 setAnalyticsView("install");
