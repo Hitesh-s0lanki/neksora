@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { api, type Project } from "@/lib/api";
+import { api, type Project, type CollectionKey } from "@/lib/api";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,7 @@ import {
 } from "./dashboard/analytics";
 
 type Section = "projects" | "analytics";
+const SELECTED_PROJECT_STORAGE_KEY = "neksora:selected-project";
 const sections = [
   { id: "analytics", label: "Analytics", icon: Activity },
 ] as const;
@@ -62,6 +63,7 @@ export function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<Section>("analytics");
   const [projectId, setProjectId] = useState("");
+  const [installationKeys, setInstallationKeys] = useState<Record<string, string>>({});
   const [analyticsView, setAnalyticsView] = useState<AnalyticsView>("reports");
   const [query, setQuery] = useState("");
   const [environment, setEnvironment] = useState("all");
@@ -84,7 +86,20 @@ export function Dashboard() {
     api<Project[]>("projects")
       .then((items) => {
         if (active) {
+          let savedProjectId: string | null = null;
+          try {
+            savedProjectId = window.localStorage.getItem(
+              SELECTED_PROJECT_STORAGE_KEY,
+            );
+          } catch {
+            // Project selection still works when browser storage is unavailable.
+          }
           setProjects(items);
+          setProjectId(
+            items.find((item) => item.id === savedProjectId)?.id ??
+              items[0]?.id ??
+              "",
+          );
           setDataLoaded(true);
         }
       })
@@ -101,6 +116,19 @@ export function Dashboard() {
       active = false;
     };
   }, [revision]);
+
+  useEffect(() => {
+    if (!dataLoaded) return;
+    try {
+      if (projectId) {
+        window.localStorage.setItem(SELECTED_PROJECT_STORAGE_KEY, projectId);
+      } else {
+        window.localStorage.removeItem(SELECTED_PROJECT_STORAGE_KEY);
+      }
+    } catch {
+      // Storage restrictions should not prevent using the dashboard.
+    }
+  }, [dataLoaded, projectId]);
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -318,6 +346,10 @@ export function Dashboard() {
                   canWrite
                   onCreateProject={() => setProjectOpen(true)}
                   isOwner
+                  installationKey={installationKeys[project?.id ?? ""] ?? ""}
+                  onKeyCreated={(key) => {
+                    if (project) setInstallationKeys((old) => ({ ...old, [project.id]: key }));
+                  }}
                 />
               ) : (
                 <>
@@ -409,7 +441,7 @@ export function Dashboard() {
                       description={
                         projects.length
                           ? "Try a different name or clear your filters."
-                          : "Create a project, add your website origin, and generate a collection key."
+                          : "Create a project to get an installation key and connect your website."
                       }
                     >
                       {projects.length ? (
@@ -480,10 +512,19 @@ export function Dashboard() {
                 const created = await api<Project>(base, "POST", body);
                 setProjects((old) => [...old, created]);
                 setProjectId(created.id);
+                try {
+                  const collectionKey = await api<CollectionKey>(`${base}/${created.id}/keys`, "POST", {
+                    name: "Website installation",
+                  });
+                  if (!collectionKey.key) throw new Error("No collection key returned.");
+                  setInstallationKeys((old) => ({ ...old, [created.id]: collectionKey.key! }));
+                  setNotice("Project created. Copy the setup prompt to connect your website.");
+                } catch (err) {
+                  setError(`Project created, but its installation key could not be generated. ${err instanceof Error ? err.message : "Try again from Install & verify."}`);
+                }
                 setProjectOpen(false);
-                setNotice(
-                  "Project created. Open its collection keys to generate a key.",
-                );
+                setSection("analytics");
+                setAnalyticsView("install");
               })
             }
           />

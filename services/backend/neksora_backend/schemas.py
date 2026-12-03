@@ -26,6 +26,7 @@ class ProjectWrite(Input):
     @field_validator("allowed_origins")
     @classmethod
     def valid_origins(cls, origins: list[str]) -> list[str]:
+        origins = [origin.strip().rstrip("/") for origin in origins]
         for origin in origins:
             p = urlsplit(origin)
             try:
@@ -44,7 +45,7 @@ class ProjectWrite(Input):
                 or any(c.isspace() for c in origin)
                 or port == 0
             ):
-                raise ValueError("Use exact HTTP(S) origins without paths or trailing slashes")
+                raise ValueError("Use exact HTTP(S) origins without paths")
         return list(dict.fromkeys(origins))
 
 

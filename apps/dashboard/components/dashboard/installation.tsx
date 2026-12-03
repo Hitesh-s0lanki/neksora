@@ -50,6 +50,7 @@ export function Installation({
   const [generating, setGenerating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState<CollectionStatus | null>(null);
   let snippet = "";
@@ -70,6 +71,23 @@ export function Installation({
     validation =
       err instanceof Error ? err.message : "Check your installation settings.";
   }
+  const agentPrompt = snippet
+    ? `Set up Neksora analytics for this website.
+
+Project: ${project.name}
+Environment: ${project.environment}
+Allowed origins: ${project.allowed_origins.join(", ")}
+
+Inspect the framework and install the following tracking snippet once in the shared HTML head or root layout. Preserve the exact public collection key, collector URL, and configuration. Avoid duplicate installations. The tracker handles single-page navigation automatically.
+
+${snippet}
+
+${consent === "pending" ? "Connect the existing consent manager to window.neksora('setConsent', true) when analytics consent is granted, and window.neksora('setConsent', false) when denied or withdrawn. Restore the saved preference on each page load. Keep collection pending until consent is granted." : "Collection is configured to start immediately. Preserve the site's existing consent handling."}
+${project.allow_identified && mode === "identified" ? "Connect identify and reset to the existing sign-in and sign-out flows using the Neksora SDK documentation." : "Keep collection anonymous; do not add visitor identity fields."}
+
+Follow the SDK documentation at ${typeof window !== "undefined" ? window.location.origin : ""}/docs. Run the project's relevant checks. Verify that the tracker loads on an allowed origin and that events reach the configured collector after consent permits collection. Report any verification you could not complete. Never include server secrets in browser code.`
+    : "";
+  const promptCopied = !!agentPrompt && copiedPrompt === agentPrompt;
 
   async function generate() {
     setGenerating(true);
@@ -118,6 +136,33 @@ export function Installation({
           Installation guide & SDK documentation
         </Link>
       </div>
+      <div className="space-y-3 rounded-lg border p-4">
+        <h4 className="font-medium">Set up with your coding agent</h4>
+        <p className="text-sm text-muted-foreground">
+          Copy this prompt into your coding agent to install tracking with this project’s settings.
+        </p>
+        <Button
+          disabled={!agentPrompt || generating}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(agentPrompt);
+              setCopiedPrompt(agentPrompt);
+              setError("");
+            } catch {
+              setError("Select and copy the setup prompt below.");
+            }
+          }}
+        >
+          {promptCopied ? <Check /> : <Copy />}
+          {promptCopied ? "Agent prompt copied" : "Copy agent prompt"}
+        </Button>
+        <details>
+          <summary className="cursor-pointer text-sm">View setup prompt</summary>
+          <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 text-xs">{agentPrompt || validation}</pre>
+        </details>
+        <p role="status" className="sr-only">{promptCopied ? "Setup agent prompt copied." : ""}</p>
+      </div>
+
       {!project.enabled && (
         <p
           role="alert"
@@ -179,7 +224,7 @@ export function Installation({
           </div>
           <p className="hint">
             {canWrite
-              ? "Generate a key for this project, or paste a saved key from this project. Save the snippet before leaving; raw keys cannot be retrieved later."
+              ? "New projects include an installation key. You can also paste a saved key or generate a replacement here. Save the setup prompt before leaving; raw keys cannot be retrieved later."
               : "Ask an owner or admin for this project’s public collection key. Existing key values cannot be retrieved."}
           </p>
         </div>
