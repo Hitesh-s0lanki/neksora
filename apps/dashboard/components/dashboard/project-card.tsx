@@ -235,7 +235,7 @@ export function ProjectForm({
           environment: data.get("environment") as Project["environment"],
           allowed_origins: String(data.get("origins"))
             .split(/\r?\n/)
-            .map((s) => s.trim())
+            .map((s) => s.trim().replace(/\/+$/, ""))
             .filter(Boolean),
           events_per_minute: Number(data.get("rate")),
           allow_identified: data.get("identified") === "on",
@@ -285,7 +285,7 @@ export function ProjectForm({
             aria-describedby={`${id}-origins-hint`}
           />
           <p id={`${id}-origins-hint`} className="hint">
-            One origin per line, including https://, without a trailing slash.
+            One origin per line, including https://. Trailing slashes are removed automatically.
           </p>
         </div>
         <div className="field sm:col-span-2">

@@ -220,6 +220,8 @@ export function AnalyticsWorkspace({
   canWrite,
   isOwner = false,
   onCreateProject,
+  installationKey = "",
+  onKeyCreated,
 }: {
   projects: Project[];
   projectId: string;
@@ -228,6 +230,8 @@ export function AnalyticsWorkspace({
   canWrite: boolean;
   isOwner?: boolean;
   onCreateProject: () => void;
+  installationKey?: string;
+  onKeyCreated?: (key: string) => void;
 }) {
   const project = projects.find((p) => p.id === projectId) ?? projects[0];
   if (!project)
@@ -248,6 +252,8 @@ export function AnalyticsWorkspace({
       view={view}
       canWrite={canWrite}
       isOwner={isOwner}
+      installationKey={installationKey}
+      onKeyCreated={onKeyCreated}
     />
   );
 }
@@ -258,17 +264,21 @@ function ProjectAnalytics({
   view,
   canWrite,
   isOwner,
+  installationKey,
+  onKeyCreated,
 }: {
   project: Project;
   path: string;
   view: AnalyticsView;
   canWrite: boolean;
   isOwner: boolean;
+  installationKey?: string;
+  onKeyCreated?: (key: string) => void;
 }) {
   if (view === "users") return <UsersDirectory project={project} path={path} canWrite={canWrite} />;
   if (view === "events") return <LiveEvents key={path} project={project} path={path} canWrite={canWrite} />;
   if (view === "install")
-    return <Installation project={project} path={path} canWrite={canWrite} />;
+    return <Installation project={project} path={path} canWrite={canWrite} initialKey={installationKey} onKeyCreated={onKeyCreated} />;
   if (view === "privacy" && canWrite)
     return <Privacy path={path} project={project} isOwner={isOwner} />;
   return <TrafficReport project={project} path={path} canWrite={canWrite} />;

@@ -136,6 +136,9 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
         return route.fulfill({ json: { reports } });
       }
       if (request.method() === "POST" && url.pathname.endsWith("/keys")) {
+        if (url.pathname.includes("/project-created/")) {
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
         if (failKeyCreation) {
           failKeyCreation = false;
           return route.fulfill({
@@ -155,6 +158,11 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
         });
       }
       if (request.method() === "POST") {
+        if (url.pathname.endsWith("/projects")) {
+          const body = request.postDataJSON();
+          mutations.push(body);
+          return route.fulfill({ status: 201, json: { id: "project-created", ...body } });
+        }
         mutations.push(request.postDataJSON());
         return route.fulfill({
           status: 202,
@@ -837,6 +845,26 @@ createRoot(document.getElementById('root')).render(params.has('shell') ? <Dashbo
       await page.getByLabel("Collection key", { exact: true }).inputValue(),
       "pk_installation_fixture",
     );
+    await page.goto(`http://127.0.0.1:${server.address().port}/?shell=1`);
+    await page.getByRole("heading", { name: "Pageviews over time" }).waitFor();
+    await page.getByRole("button", { name: "Install & verify", exact: true }).click();
+    await page.getByLabel("Collection key", { exact: true }).waitFor();
+    await page.locator("header").getByRole("button", { name: "Project", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Create project", exact: true }).click();
+    await page.getByLabel("Project name", { exact: true }).fill("New installation");
+    await page.getByLabel("Allowed origins", { exact: true }).fill("https://new.example.com/");
+    await page.getByRole("dialog", { name: "Create a project" }).getByRole("button", { name: "Create project", exact: true }).click();
+    await page.getByRole("heading", { name: "Connect New installation", exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Collection key", { exact: true }).inputValue(), "pk_installation_fixture");
+    assert(mutations.some(body => body.name === "New installation" && body.allowed_origins[0] === "https://new.example.com"));
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copy agent prompt", exact: true }).click();
+    const setupPrompt = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(setupPrompt, /pk_installation_fixture/);
+    assert.match(setupPrompt, /https:\/\/new\.example\.com/);
+    assert.match(setupPrompt, /setConsent/);
+    // Responsive fixtures require the first project's recommendation data.
+    await page.evaluate(() => localStorage.setItem("neksora:selected-project", "project-test"));
     const layoutFailures = [];
     async function checkLayout(label) {
       await page.locator('[data-slot="skeleton"]:visible').first().waitFor({ state: "hidden" });

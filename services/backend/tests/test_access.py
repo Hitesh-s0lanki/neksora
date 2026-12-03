@@ -81,7 +81,6 @@ def test_keys_are_hashed_rotated_and_collector_compatible(client, project_path, 
 
 def test_settings_validation_and_duplicates(client, project_path):
     for origin in [
-        "https://example.com/",
         "https://user:pass@example.com",
         "*",
         "https://example.com/a",
@@ -91,6 +90,12 @@ def test_settings_validation_and_duplicates(client, project_path):
             client.put(project_path, json={"name": "Web", "allowed_origins": [origin]}).status_code
             == 422
         )
+    normalized = client.put(project_path, json={
+        "name": "Web",
+        "allowed_origins": [" https://example.com/ ", "https://example.com", "http://localhost:3000///"],
+    })
+    assert normalized.status_code == 200
+    assert normalized.json()["allowed_origins"] == ["https://example.com", "http://localhost:3000"]
     body = {
         "name": "Web",
         "allowed_origins": ["https://new.example.com"],

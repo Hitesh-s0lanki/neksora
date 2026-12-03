@@ -1,31 +1,160 @@
+<div align="center">
+
 # neksora.
 
-Next-generation customer intelligence
+**Customer intelligence for your websites and applications.**
 
-neksora. is a customer intelligence platform in development. Its first component is a browser analytics SDK built with TypeScript and available as a hosted script or a local workspace package.
+Collect browser and server events, explore customer activity, and manage your analytics pipeline from one dashboard.
 
-## Current status
+[![Open Source Project](https://img.shields.io/badge/Open%20Source-Project-5145ef?logo=github&logoColor=white)](https://github.com/Hitesh-s0lanki/neksora)
+[![GitHub stars](https://img.shields.io/github/stars/Hitesh-s0lanki/neksora?style=flat&logo=github)](https://github.com/Hitesh-s0lanki/neksora/stargazers)
+[![Contributions welcome](https://img.shields.io/badge/Contributions-Welcome-2ea44f)](CONTRIBUTING.md)
 
-- **Available:** Browser SDK, hosted tracking script, local demo, Go ingestion and worker services with PostgreSQL project configuration, durable NATS JetStream messaging, ClickHouse event storage, tests, and build tooling.
-- **Available:** Next.js management dashboard with Clerk login and a FastAPI API for single-owner projects, project settings, and collection-key management. See [setup](services/backend/README.md).
-- **Planned:** Public hosted ingestion endpoint, advanced event enrichment and session processing, analytics reporting dashboard, customer profiles, and intelligence services.
+[Getting started](#getting-started) · [Screenshots](#screenshots) · [Documentation](#documentation) · [Contributing](#contributing)
 
-The hosted script is ready to load into a website. Receiving and storing events requires a compatible ingestion endpoint; neksora does not yet provide a public collection URL or hosted project-key provisioning. The Go ingestion service includes a CLI for provisioning test and production project keys.
+</div>
 
-## Add the hosted script to your website
+![Neksora home page introducing the customer intelligence platform](images/home.png)
 
-The live tracking script is available at:
+## About
 
-**[https://neksora.hiteshsolanki4623.workers.dev/tracker.js](https://neksora.hiteshsolanki4623.workers.dev/tracker.js)**
+Neksora is an open-source customer intelligence project built around an event pipeline you can run yourself. It combines TypeScript SDKs, Go ingestion and processing services, a FastAPI backend, and a Next.js dashboard.
 
-Add the following inside your application's HTML `<head>`, or its equivalent client-side script integration. Initialize it once per page. Use HTTPS or localhost in a modern browser.
+Use it to track website interactions and backend events, inspect activity, and understand how people use your application. PostgreSQL stores project configuration, NATS JetStream buffers accepted events, and ClickHouse powers analytics queries.
+
+**Status:** active development. The repository includes working SDKs, ingestion, processing, analytics reports, project management, and optional AI marketing recommendations. Running the full platform requires your own infrastructure and Clerk configuration. The SDK packages are currently workspace packages and have not been published to npm.
+
+## Features
+
+- **Browser analytics:** automatic page views, SPA navigation, sessions, engagement, custom events, configurable interaction measurement, and ecommerce events.
+- **Server analytics:** a Node.js SDK with ESM/CommonJS support, TypeScript declarations, per-event identities, batching, retries, and bounded shutdown.
+- **Analytics dashboard:** reports, date ranges, traffic breakdowns, live events, customer activity, and installation diagnostics.
+- **Project management:** separate test and production environments, collection keys, allowed origins, collection limits, and identity policies.
+- **Customer identity:** project-scoped customer IDs that can connect browser and server activity when identified collection is enabled.
+- **Collection controls:** anonymous and identified modes, consent controls, sensitive-field redaction, optional profile email, and data export/deletion workflows.
+- **Durable processing:** JetStream acceptance, worker retries, dead-letter handling, and deduplicated ClickHouse queries.
+- **AI marketing recommendations:** an optional scheduled analysis, review, and suggestion pipeline with saved evidence. Requires model credentials and the configuration in the [feature guide](docs/marketing-recommendations.md).
+
+## Screenshots
+
+### Analytics dashboard
+
+Explore pageviews, unique users, sessions, engagement, bounce rate, and recent activity.
+
+![Neksora analytics dashboard showing summary metrics and recent activity](images/app.png)
+
+### Project setup
+
+Configure a website's environment, allowed origins, collection rate, and identity permissions.
+
+![Create-project dialog with collection and privacy settings](images/create.png)
+
+### Developer documentation
+
+Follow browser and Node.js integration guides and verify that events reach your project.
+
+![Neksora developer documentation with browser and Node.js SDK installation guides](images/report.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser SDK] --> Collector[Go ingestion]
+    Node[Node.js SDK] --> Collector
+    PostgreSQL[(PostgreSQL)] --- Collector
+    Collector --> NATS[NATS JetStream]
+    NATS --> Worker[Go worker]
+    Worker --> ClickHouse[(ClickHouse)]
+    Worker --- PostgreSQL
+    Dashboard[Next.js dashboard] --> API[FastAPI backend]
+    Clerk[Clerk authentication] --- Dashboard
+    Clerk --- API
+    API --> PostgreSQL
+    API --> ClickHouse
+```
+
+The collector validates project credentials, event payloads, collection policy, and limits before publishing a batch. It returns acceptance after JetStream acknowledges publication. Workers write events to ClickHouse before acknowledging processing; the dashboard reads analytics through the authenticated backend.
+
+Browser collection keys are public and restricted by project policy and allowed origins. Node.js write keys are server secrets and use the separate authenticated `/v1/server/batch` endpoint.
+
+| Component | Technology | Location |
+| --- | --- | --- |
+| Dashboard | Next.js, React, TypeScript, Clerk | [`apps/dashboard`](apps/dashboard) |
+| Management and analytics API | Python, FastAPI | [`services/backend`](services/backend) |
+| Event collector | Go | [`services/ingestion`](services/ingestion) |
+| Analytics worker | Go | [`services/worker`](services/worker) |
+| Browser SDK | TypeScript | [`packages/sdk-web`](packages/sdk-web) |
+| Node.js SDK | TypeScript | [`packages/sdk-node`](packages/sdk-node) |
+| Shared event contracts | Go | [`packages/contracts`](packages/contracts) |
+| Database migrations | PostgreSQL, ClickHouse SQL | [`databases`](databases) |
+
+## Getting started
+
+### Try the SDK without external services
+
+Use **Node.js 22+** to run the isolated storefront demo. This mode stores the latest 100 events in memory and needs no database, broker, or Clerk account.
+
+```sh
+git clone https://github.com/Hitesh-s0lanki/neksora.git
+cd neksora
+npm ci
+npm run demo:memory
+```
+
+Open **http://127.0.0.1:3000** and interact with the demo storefront. In-memory events disappear when the server restarts. See the [demo guide](examples/website-tracking/README.md) for the full pipeline mode and event verification.
+
+### Run the full platform
+
+You will need **Node.js 22+**, **Go 1.26+**, **Python 3.12+**, **uv**, **Docker Compose**, PostgreSQL, ClickHouse, and a Clerk application. The local Compose file starts NATS; PostgreSQL and ClickHouse must be configured separately.
+
+Install dependencies:
+
+```sh
+npm ci
+uv sync --directory services/backend --locked
+```
+
+For a fresh checkout, create your local configuration files. Preserve existing files if you have already configured the project.
+
+```sh
+cp .env.example .env
+cp apps/dashboard/.env.example apps/dashboard/.env.local
+cp services/backend/.env.example services/backend/.env
+```
+
+Configure PostgreSQL, ClickHouse, and NATS in the root `.env`. Set the dashboard's Clerk keys, and configure `BACKEND_CLERK_ISSUER`, `BACKEND_AUTHORIZED_PARTIES`, and `BACKEND_DATABASE_URL` in the backend environment. The backend and ingestion service must use the same PostgreSQL database. Configure the backend's ClickHouse connection for reports. See the [backend setup](services/backend/README.md) for all settings and database permissions.
+
+Initialize the databases and local broker:
+
+```sh
+npm run ingestion:migrate
+npm run worker:migrate
+docker compose -f infra/compose/ingestion.yml up -d
+npm run ingestion:broker-init
+npm run worker:broker-init
+```
+
+Start each service in a separate terminal:
+
+```sh
+npm run worker:start
+npm run ingestion:start
+npm run backend:dev
+npm run dashboard:dev
+```
+
+Open **http://localhost:3001/app**, sign in, and create a project. Add your tracked website's exact origin, then use **Install & verify** to generate a public collection key and installation snippet. Configure `NEXT_PUBLIC_COLLECTOR_URL` with the collector URL reachable from that website.
+
+## Track your first event
+
+### Browser
+
+Add this snippet to your website's HTML `<head>`. Replace the key and collector endpoint with your project's values.
 
 ```html
 <script>
   window.neksora = function () {
-    (window.neksora.q = window.neksora.q || []).push(
-      Array.from(arguments)
-    );
+    (window.neksora.q = window.neksora.q || []).push(Array.from(arguments));
   };
 
   neksora('init', {
@@ -34,127 +163,89 @@ Add the following inside your application's HTML `<head>`, or its equivalent cli
     mode: 'anonymous'
   });
 </script>
-<script
-  async
-  src="https://neksora.hiteshsolanki4623.workers.dev/tracker.js"
-></script>
+<script async src="https://neksora.hiteshsolanki4623.workers.dev/tracker.js"></script>
 ```
 
-**Replace the project key and endpoint before using this snippet.** They are placeholders, not working neksora credentials or a live collection service. The endpoint must accept the SDK's batch format; see the [event contract](packages/sdk-web/README.md#ingestion-contract). Never put a server secret in browser code.
-
-The script host serves JavaScript only. It does not collect events: do not use its `/v1/batch` path as your endpoint. Configure your public ingestion URL when that service is deployed; the hosted script URL can stay the same.
-
-Page views and collection start automatically. Anonymous mode is the default: it does not persist visitor identifiers or associate events with a customer. The initial inline function queues commands until the asynchronous script finishes loading.
-
-### Send custom events
-
-Call the tracker after the initialization snippet has run:
+Page views start automatically. Send custom events after initialization:
 
 ```js
 neksora('track', 'sign_up', { method: 'email' });
 neksora('track', 'product_viewed', { product_id: 'sku-123' });
 ```
 
-Events are batched and delivered to the configured endpoint. The SDK also supports SPA page views, sessions, engagement, configurable scroll/link/download/form/search/video measurement, validated ecommerce events, and identified-mode customer/account operations. Sensitive-context collectors require explicit configuration. See the [full SDK documentation](packages/sdk-web/README.md) for methods, options, exclusions, and payload limits.
+The hosted script URL serves JavaScript; it does not provide an event collection service. Use your deployed HTTPS ingestion endpoint. You can also build and serve `packages/sdk-web/dist/tracker.js` yourself with `npm run build`.
 
-### Optional collection controls
+Collection is enabled by default. If your application waits for a visitor preference, initialize with `consent: 'pending'`, then call `neksora('setConsent', true)` or `neksora('setConsent', false)`. Reapply the preference on each page load. See the [browser SDK reference](packages/sdk-web/README.md) for privacy behavior, identity, ecommerce, and configuration.
 
-To pause collection while your application resolves a visitor's preference, add `consent: 'pending'` to the initialization options. Then apply the preference:
+### Node.js
+
+Build the workspace SDK with `npm run build`. Workspace consumers can use `@neksora/sdk-node`; external projects can install a locally generated package archive using the [Node.js SDK guide](packages/sdk-node/README.md#build-and-install-locally).
 
 ```js
-neksora('setConsent', true);  // Enable collection.
-neksora('setConsent', false); // Disable collection and clear local identity.
+import { createAnalytics } from '@neksora/sdk-node';
 
-// Equivalent disable operation:
-neksora('optOut');
+const analytics = createAnalytics({
+  writeKey: process.env.NEKSORA_SERVER_WRITE_KEY,
+  endpoint: 'https://YOUR_INGESTION_HOST/v1/server/batch'
+});
+
+analytics.track({
+  event: 'payment_confirmed',
+  userId: 'customer-123',
+  properties: { value: 49, currency: 'USD' }
+});
+
+await analytics.flush();
+await analytics.shutdown();
 ```
 
-Collection is enabled when `consent` is omitted. Explicit denial and browser Do Not Track / Global Privacy Control signals still block collection. The SDK does not persist the collection preference; your application must reapply it on each page load. Enabling collection is a client configuration setting, not proof of visitor permission. See [privacy behavior](packages/sdk-web/README.md#privacy-behavior).
+Provision a scoped server write key and enable identified collection before sending events with `userId`. Keep that key in your backend environment. See [server collection setup](packages/sdk-node/README.md#configure-server-collection).
 
-## Try the live pipeline demo
+## Development
 
-With ingestion and the worker running, use Node.js 22 or newer:
-
-```sh
-npm ci
-npm run demo
-```
-
-Open **http://127.0.0.1:3000**. The example loads the Cloudflare-hosted tracker,
-uses `NEKSORA_TEST_PROJECT_KEY` from your local `.env`, and sends batches directly
-to **http://127.0.0.1:8080/v1/batch**. The sample storefront starts tracking automatically in anonymous mode, matching
-the sample project's policy. Product browsing, search, bag actions, checkout, and
-demo orders generate events through ordinary shopping interactions. There are no
-tracking-control buttons. Processed test-project events are available separately
-at `http://127.0.0.1:3000/events` for verification.
-
-Database credentials stay on the loopback-only demo server. Only the public
-collection key and collector URL are included in the page. The existing sample
-project allows `http://127.0.0.1:3000` and `http://localhost:3000`. The server reads
-`.env` automatically; deployment environment variables take precedence.
-
-```sh
-npm run test:live
-```
-
-The opt-in Chromium test loads the actual Cloudflare script, browses a product,
-adds it to the bag, completes a demo checkout, and verifies automatic page views
-and commerce events through ClickHouse readback. Stop the
-interactive demo first so the test can use port 3000. See the [example guide](examples/website-tracking/README.md).
-
-For isolated SDK development without external services, use `npm run demo:memory`.
-That mode builds a local script, uses `pk_demo`, and retains only the latest 100
-events in memory. It supports the identified-mode examples and is used by normal
-browser regression tests. Data disappears when that demo server restarts.
-
-## Build and validate
-
-```sh
-npm run build
-npm run typecheck
-npm test
-```
-
-The standalone browser bundle is generated at `packages/sdk-web/dist/tracker.js`. Generated output and dependencies are ignored by Git. The workspace package is `@neksora/sdk-web`; it has not been published to npm.
-
-See [development checks](CONTRIBUTING.md) for browser-test setup, the complete `npm run check` command, local pre-push validation, and GitHub checks.
-
-## Deploy updates to the hosted script
-
-The root [wrangler.json](wrangler.json) configures an assets-only Cloudflare Worker named `neksora`, pins its compatibility date, and publishes `packages/sdk-web/dist`.
-
-Cloudflare Workers Builds settings:
-
-| Setting | Value |
+| Command | Purpose |
 | --- | --- |
-| Root directory | Repository root |
-| Build command | `npm run build` |
-| Deploy command | `npx wrangler deploy` |
+| `npm run build` | Build both SDKs and the standalone browser tracker |
+| `npm run typecheck` | Check SDK TypeScript types |
+| `npm test` | Run SDK unit tests |
+| `npm run test:browser` | Build and run browser regression tests |
+| `npm run dashboard:check` | Check dashboard TypeScript types |
+| `npm run backend:check` | Run backend tests |
+| `npm run ingestion:check` | Run collector vet and race-enabled tests |
+| `npm run worker:check` | Run shared contract tests and worker vet/race checks |
+| `npm run check` | Run the combined development checks |
+| `npm run test:integration` | Run the disposable Docker pipeline integration suite |
 
-Commit and push script or configuration changes to the connected deployment branch to deploy updates through Cloudflare Builds. After deployment, open the full `/tracker.js` URL to verify delivery. The root Worker URL may return 404 because no homepage is deployed. Hosting the script does not deploy an ingestion server.
+Install Chromium with `npx playwright install chromium` before browser tests. The repository's pre-push hook runs `npm run check` against committed source. See [CONTRIBUTING.md](CONTRIBUTING.md) for requirements and CI details.
 
-## Project documentation
+## Deployment
 
-- [Release process and downloadable packages](docs/releases/README.md)
-- [Initial pipeline validation and release gaps](docs/phase-one-validation.md)
-- [Ingestion service setup and API behavior](services/ingestion/README.md)
-- [Worker, ClickHouse setup, and processing guarantees](services/worker/README.md)
-- [Product requirements](docs/idea.md)
-- [Architecture and proposed repository structure](docs/project-structure.md)
-- [Ordered build roadmap](docs/build-roadmap.md)
-- [Feature list and individual specifications](docs/features/README.md)
+- [Separate Render services and GitHub Container Registry images](docs/render-deployment.md)
+- [Combined Render prototype deployment](docs/render-prototype.md)
+- [Pipeline operations, retention, export, deletion, and recovery](docs/pipeline-operations.md)
+- [Versioned releases and downloadable packages](docs/releases/README.md)
+
+For tracker hosting, the root [`wrangler.json`](wrangler.json) publishes `packages/sdk-web/dist` to Cloudflare Workers. Build with `npm run build`, then deploy with `npx wrangler deploy`. Tracker hosting and event ingestion are configured separately.
+
+## Documentation
+
 - [Browser SDK reference](packages/sdk-web/README.md)
+- [Node.js SDK reference](packages/sdk-node/README.md)
+- [Backend, authentication, and analytics API](services/backend/README.md)
+- [Ingestion service](services/ingestion/README.md)
+- [Worker and ClickHouse storage](services/worker/README.md)
+- [Analytics dimensions](docs/analytics-dimensions.md)
+- [Customer identity and tracking implementation](implementation.md)
+- [AI marketing recommendations](docs/marketing-recommendations.md)
+- [Features and specifications](docs/features/README.md)
+- [Build roadmap](docs/build-roadmap.md)
 
-## Node.js SDK
+## Contributing
 
-The local [`@neksora/sdk-node`](packages/sdk-node/README.md) package supports Node.js
-22+, JavaScript ESM/CommonJS and TypeScript. It uses authenticated server ingestion
-with per-event identities, batching, retries and bounded shutdown. Run
-`npm run sdk-node:check` to verify the packed package; see
-[Node SDK delivery](docs/node-sdk.md) for setup and publishing prerequisites.
-The package has not been published to npm.
+Neksora is an **open-source project**, and contributions are welcome. Read the [development guide](CONTRIBUTING.md), [open an issue](https://github.com/Hitesh-s0lanki/neksora/issues) for bugs or feature proposals, or [submit a pull request](https://github.com/Hitesh-s0lanki/neksora/pulls).
 
-For separate Render deployments using GitHub Container Registry images, see the
-[Render deployment guide](docs/render-deployment.md).
-For ingestion, worker and backend together on one Render application instance,
-see the [prototype deployment steps](docs/render-prototype.md).
+If the project is useful to you, [star Neksora on GitHub](https://github.com/Hitesh-s0lanki/neksora).
+
+## Licensing
+
+The Node.js SDK includes an [MIT license](packages/sdk-node/LICENSE). The repository currently has no root license covering the entire platform; consult the maintainer about licensing for the remaining components.
